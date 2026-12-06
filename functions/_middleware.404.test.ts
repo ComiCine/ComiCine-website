@@ -68,6 +68,21 @@ function htmlRequest(url: string, accept = "text/html"): Request {
 }
 
 describe("cross-host 404 contract", () => {
+  it.each(["comicine.com", "services.comicine.com", "identity.comicine.com", "images.comicine.com"])
+  ("serves a teapot response on %s", async (host) => {
+    const response = await handleOnRequest(context(htmlRequest(`https://${host}/418`)));
+    expect(response.status).toBe(418);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("content-type")).toContain("text/html");
+    await expect(response.text()).resolves.toContain("I'm a teapot");
+  });
+
+  it("returns a bodyless HEAD teapot response", async () => {
+    const response = await handleOnRequest(context(new Request("https://comicine.com/418", { method: "HEAD" })));
+    expect(response.status).toBe(418);
+    expect(await response.text()).toBe("");
+  });
+
   it("renders the localized main-site 404 in place at /404", async () => {
     // A trusted IP reaches the page-asset branch. /404 must not redirect and must
     // not be cacheable: the response is a real error page, not a page asset hit.

@@ -82,6 +82,7 @@ import {
   adminAuthRedirect,
 } from "./_lib/not-found";
 import { cachedPageAsset, renewGateCookie, withSecurityHeaders } from "./_lib/page-cache";
+import { teapotResponse } from "./_lib/teapot";
 
 type PagesFunction = (context: RequestContext) => Promise<Response>;
 
@@ -129,7 +130,7 @@ export async function handleOnRequest(context: RequestContext): Promise<Response
   // The identity host serves only the login flow. Keep the gate endpoints reachable there too:
   // /login renders the gate page for an unverified visitor, and without /gate/config and
   // /gate/verify that page could never initialize Turnstile or complete verification.
-  if (IDENTITY_HOSTS.has(hostname) && !IDENTITY_ALLOWED_PATHS.has(pathname)) {
+  if (IDENTITY_HOSTS.has(hostname) && pathname !== "/418" && !IDENTITY_ALLOWED_PATHS.has(pathname)) {
     return brandedNotFoundResponse(context, new Response("Not Found\n", {
       status: 404,
       headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
@@ -241,6 +242,10 @@ export async function handleOnRequest(context: RequestContext): Promise<Response
 // /api/apple-account, and /api/ray would be caught by the gate below, keeping
 // administrators on blocked IPs from signing in.
   if (isApiPath(pathname)) return next();
+
+  if (pathname === "/418" && (request.method === "GET" || request.method === "HEAD")) {
+    return teapotResponse(request);
+  }
 
 // Redirect subdomain: forwarding only; bypass human verification.
   if (isRedirectHost(hostname)) return renderRedirectPage(context);

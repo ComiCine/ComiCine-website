@@ -23,6 +23,31 @@ import worker, {
 
 const ORIGIN = "https://comicine.com";
 
+test("418 proxies the shared page, preserves language, and handles failures", async () => {
+  const originalFetch = globalThis.fetch;
+  let forwarded;
+  try {
+    globalThis.fetch = async (url, init) => {
+      forwarded = { url, init };
+      return new Response(init.method === "HEAD" ? null : "teapot", { status: 418 });
+    };
+    const request = new Request("https://images.comicine.com/418", {
+      headers: { "Accept-Language": "zh-CN", Cookie: "session=secret; user_lang_preference=zh-cn" },
+    });
+    const response = await worker.fetch(request, {}, {});
+    assert.equal(response.status, 418);
+    assert.equal(await response.text(), "teapot");
+    assert.equal(forwarded.init.headers.get("Cookie"), "user_lang_preference=zh-cn");
+    const head = await worker.fetch(new Request(request.url, { method: "HEAD" }), {}, {});
+    assert.equal(head.status, 418);
+    assert.equal(head.body, null);
+    globalThis.fetch = async () => new Response("blocked", { status: 403 });
+    assert.equal((await worker.fetch(request, {}, {})).status, 503);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("logicalPath strips the /static prefix (images.comicine.com style paths)", () => {
   assert.equal(logicalPath("/portfolio/a.webp"), "/portfolio/a.webp");
   assert.equal(logicalPath("/static/portfolio/a.webp"), "/portfolio/a.webp");

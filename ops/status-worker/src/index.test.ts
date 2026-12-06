@@ -748,6 +748,28 @@ describe("ops endpoint auth", () => {
  * and normalize error codes before sending them to clients.
  */
 describe("status page routing", () => {
+  it("serves the shared 418 page and handles upstream failures", async () => {
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) =>
+      new Response(init.method === "HEAD" ? null : "teapot", { status: 418 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const request = new Request(`${URL_BASE}/418`, {
+        headers: { "Accept-Language": "zh-CN", Cookie: "session=secret; user_lang_preference=zh-cn" },
+      });
+      const response = await worker.fetch(request, okEnv());
+      expect(response.status).toBe(418);
+      expect(await response.text()).toBe("teapot");
+      expect(new Headers(fetchMock.mock.calls[0][1].headers).get("Cookie")).toBe("user_lang_preference=zh-cn");
+      const head = await worker.fetch(new Request(`${URL_BASE}/418`, { method: "HEAD" }), okEnv());
+      expect(head.status).toBe(418);
+      expect(head.body).toBeNull();
+      expect((await worker.fetch(new Request(`${URL_BASE}/418`, { method: "POST" }), okEnv())).status).toBe(405);
+      fetchMock.mockRejectedValueOnce(new Error("unavailable"));
+      expect((await worker.fetch(request, okEnv())).status).toBe(503);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   const URL_BASE = "https://status.comicine.com";
   /** One probe row whose msg contains raw exception text (neither page nor API should expose it). */
   const probeRow = {
