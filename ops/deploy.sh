@@ -20,6 +20,7 @@
 #   bash ops/deploy.sh --commit --push          # commit and push
 #   bash ops/deploy.sh -m "fix: thing"          # commit with message "deploy: fix: thing"
 #   bash ops/deploy.sh --message="fix: thing"   # same, long form
+#   bash ops/deploy.sh --upload                 # publish src/static/files and print URLs
 #   bash ops/deploy.sh --pages                  # deploy production Pages
 #   bash ops/deploy.sh --docs                   # build + deploy docs.comicine.com only
 #   bash ops/deploy.sh --workers                # deploy every standalone Worker only
@@ -131,6 +132,7 @@ export LC_MESSAGES=C
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+DO_UPLOAD=0
 DO_COMMIT=0
 DO_PUSH=0
 DO_PAGES=0
@@ -145,6 +147,7 @@ VERBOSE="${COMICINE_DEPLOY_VERBOSE:-0}"
 while [ $# -gt 0 ]; do
     case "$1" in
         --dry-run) DRY_RUN=1 ;;
+        --upload) DO_UPLOAD=1 ;;
         --commit) DO_COMMIT=1 ;;
         --push) DO_PUSH=1 ;;
         --pages) DO_PAGES=1 ;;
@@ -195,12 +198,22 @@ while [ $# -gt 0 ]; do
         --help|-h) sed -n '/^# Usage:/,/^# END-USAGE/p' "$0"; exit 0 ;;
         *)
             echo "FATAL: unknown argument $1" >&2
-            echo "       supported: --dry-run / --commit / --push / --pages / --docs / --workers / --all / --full / -m <msg> / --message=<msg> / --worker=<name>" >&2
+            echo "       supported: --dry-run / --upload / --commit / --push / --pages / --docs / --workers / --all / --full / -m <msg> / --message=<msg> / --worker=<name>" >&2
             exit 2
             ;;
     esac
     shift
 done
+
+if [ "$DO_UPLOAD" = 1 ]; then
+    if [ "$DO_COMMIT" = 1 ] || [ "$DO_PUSH" = 1 ] || [ "$DO_PAGES" = 1 ] || [ "$DO_DOCS" = 1 ] || [ "$DO_WORKERS" = 1 ] || [ -n "$WORKER" ]; then
+        echo "FATAL: --upload cannot be combined with other deployment actions" >&2
+        exit 2
+    fi
+    DO_COMMIT=1
+    DO_PUSH=1
+    DO_PAGES=1
+fi
 
 # No arguments means --all (commit + push + Pages + docs + Workers), matching the definition of
 # a full deploy in AGENTS.md.
@@ -308,13 +321,22 @@ run_step() {
 if [ "$DRY_RUN" = 1 ]; then
     echo "Deploy: start (dry-run)"
     [ "$IN_GIT_TREE" = 1 ] && echo "  branch: $BRANCH_LABEL"
-    [ "$DO_COMMIT" = 1 ] && echo "  would-run: git add -A && git commit"
+    if [ "$DO_UPLOAD" = 1 ]; then
+        echo "  scope: src/static/files/ only; other changes are rejected"
+    fi
+    if [ "$DO_COMMIT" = 1 ]; then
+        if [ "$DO_UPLOAD" = 1 ]; then
+            echo "  would-run: git add -A -- src/static/files/ && git commit"
+        else
+            echo "  would-run: git add -A && git commit"
+        fi
+    fi
     [ "$DO_PUSH" = 1 ] && echo "  would-run: git push origin main"
     { [ "$DO_COMMIT" = 1 ] || [ "$DO_PUSH" = 1 ]; } && echo "  requires: branch main (FATAL exit 2 on any other branch)"
     { [ "$DO_COMMIT" = 1 ] || [ "$DO_PUSH" = 1 ] || [ "$DO_PAGES" = 1 ] || [ "$DO_DOCS" = 1 ] || [ -n "$WORKER" ] || [ "${DO_WORKERS:-0}" = 1 ]; } && echo "  would-run: bash ops/ci_check.sh (skip with COMICINE_SKIP_CHECKS=1)"
     [ "$DO_PAGES" = 1 ] && echo "  would-run: bash ops/pages_deploy.sh"
-    { [ "$DO_COMMIT" = 1 ] || [ "$DO_PUSH" = 1 ] || [ "$DO_PAGES" = 1 ] || [ "$DO_DOCS" = 1 ]; } && echo "  would-run: python3 ops/sync_whitelist.py"
-    { [ "$DO_COMMIT" = 1 ] || [ "$DO_PUSH" = 1 ] || [ "$DO_PAGES" = 1 ] || [ "$DO_DOCS" = 1 ]; } && echo "  would-run: bash ops/reconcile_blocklist.sh   (two-way ban-list reconcile with D1; skip with COMICINE_SKIP_BLOCKLIST_RECONCILE=1)"
+    { [ "$DO_COMMIT" = 1 ] || [ "$DO_PUSH" = 1 ] || [ "$DO_PAGES" = 1 ] || [ "$DO_DOCS" = 1 ]; } && [ "$DO_UPLOAD" = 0 ] && echo "  would-run: python3 ops/sync_whitelist.py"
+    { [ "$DO_COMMIT" = 1 ] || [ "$DO_PUSH" = 1 ] || [ "$DO_PAGES" = 1 ] || [ "$DO_DOCS" = 1 ]; } && [ "$DO_UPLOAD" = 0 ] && echo "  would-run: bash ops/reconcile_blocklist.sh   (two-way ban-list reconcile with D1; skip with COMICINE_SKIP_BLOCKLIST_RECONCILE=1)"
     [ "$DO_DOCS" = 1 ] && echo "  would-run: bash ops/docs_deploy.sh"
     { [ "$DO_PAGES" = 1 ] || [ "$DO_DOCS" = 1 ] || [ -n "$WORKER" ] || [ "${DO_WORKERS:-0}" = 1 ]; } && echo "  requires: clean working tree (override with COMICINE_ALLOW_DIRTY=1)"
     [ -n "$WORKER" ] && echo "  would-run: bash ops/workers_deploy.sh --worker=$WORKER"
@@ -325,6 +347,33 @@ if [ "$DRY_RUN" = 1 ]; then
 fi
 
 echo "Deploy: start"
+
+if [ "$DO_UPLOAD" = 1 ]; then
+    if [ -n "$(git status --porcelain -- . ':(exclude)src/static/files/**')" ]; then
+        echo "FATAL: --upload requires all changes outside src/static/files/ to be committed first" >&2
+        exit 1
+    fi
+    UPLOAD_URLS="$(python3 - <<'PYURL'
+import subprocess
+from pathlib import Path
+from urllib.parse import quote
+
+commands = (
+    ["git", "ls-files", "--modified", "--others", "--exclude-standard", "-z", "--", "src/static/files/"],
+    ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z", "--", "src/static/files/"],
+)
+paths = set()
+for command in commands:
+    paths.update(subprocess.check_output(command).split(b"\0"))
+for entry in sorted(paths):
+    if not entry:
+        continue
+    path = Path(entry.decode("utf-8", "surrogateescape"))
+    if path.is_file():
+        print("https://comicine.com/public/files/" + quote(path.relative_to("src/static/files").as_posix()))
+PYURL
+)"
+fi
 
 # Stage 0-1: restore missing tools (added 2026-10-11).
 # This repository keeps the build venv and Wrangler under /tmp because tools do not work reliably
@@ -470,6 +519,9 @@ NEED_PREPARATION=0
 if [ "$DO_COMMIT" = 1 ] || [ "$DO_PUSH" = 1 ] || [ "$DO_PAGES" = 1 ] || [ "$DO_DOCS" = 1 ]; then
     NEED_PREPARATION=1
 fi
+if [ "$DO_UPLOAD" = 1 ]; then
+    NEED_PREPARATION=0
+fi
 
 # Dirty-tree gate (W3-3): release helpers use the working tree directly. If it differs from every
 # commit, deployment would publish content that CI did not check and GitHub does not have. Block
@@ -542,8 +594,17 @@ fi
 # final here. Run git add -A, then take a working-tree snapshot for comparison in Stage 0c.
 STAGED_TREE_BEFORE=""
 if [ "$DO_COMMIT" = 1 ] && [ "$IN_GIT_TREE" = 1 ]; then
-    show_cmd git add -A -- .
-    git add -A -- .
+    if [ "$DO_UPLOAD" = 1 ]; then
+        if [ -n "$(git status --porcelain -- . ':(exclude)src/static/files/**')" ]; then
+            echo "FATAL: --upload found changes outside src/static/files/ after preparation" >&2
+            exit 1
+        fi
+        show_cmd git add -A -- src/static/files/
+        git add -A -- src/static/files/
+    else
+        show_cmd git add -A -- .
+        git add -A -- .
+    fi
     worktree_snapshot
     STAGED_TREE_BEFORE="$WORKTREE_SNAPSHOT"
 fi
@@ -723,5 +784,8 @@ flush_steps
 # production is ahead of GitHub stays visible at the end of the log.
 if [ "$PUSH_FAILED" = 1 ]; then
     echo "Warning: deployed without pushing to GitHub"
+fi
+if [ "$DO_UPLOAD" = 1 ] && [ -n "$UPLOAD_URLS" ]; then
+    printf 'Files:\n%s\n' "$UPLOAD_URLS"
 fi
 echo "Deploy: done"

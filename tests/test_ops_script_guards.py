@@ -1116,3 +1116,25 @@ def test_deploy_dry_run_plans_the_smoke_step(tmp_path):
     commit_only = run([BASH, "ops/deploy.sh", "--commit", "--dry-run"], cwd=repo)
     assert commit_only.returncode == 0, commit_only.stdout + commit_only.stderr
     assert "ops/smoke.sh" not in commit_only.stdout, commit_only.stdout
+
+
+def test_upload_limits_release_and_rejects_other_actions(tmp_path):
+    repo = make_repo(tmp_path)
+    result = run([BASH, "ops/deploy.sh", "--upload", "--dry-run"], cwd=repo)
+    assert result.returncode == 0
+    assert "scope: src/static/files/ only" in result.stdout
+    assert "ops/pages_deploy.sh" in result.stdout
+    assert "ops/docs_deploy.sh" not in result.stdout
+    assert "ops/workers_deploy.sh" not in result.stdout
+    conflict = run([BASH, "ops/deploy.sh", "--upload", "--docs"], cwd=repo)
+    assert conflict.returncode == 2
+
+
+def test_upload_preserves_unrelated_changes(tmp_path):
+    repo = make_repo(tmp_path)
+    (repo / "tracked.txt").write_text("unrelated change\n")
+    result = run([BASH, "ops/deploy.sh", "--upload"], cwd=repo)
+    assert result.returncode != 0
+    assert "outside src/static/files/" in result.stderr
+    assert (repo / "tracked.txt").read_text() == "unrelated change\n"
+    assert git(["status", "--porcelain"], repo).stdout.strip() == "M tracked.txt"
