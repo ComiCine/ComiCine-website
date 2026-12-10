@@ -84,7 +84,7 @@ export interface R2Bucket {
   put(
     key: string,
     value: ArrayBuffer | ReadableStream<Uint8Array> | string,
-    options?: { httpMetadata?: { contentType?: string; contentEncoding?: string } },
+    options?: { httpMetadata?: { contentType?: string; contentEncoding?: string }; onlyIf?: Headers },
   ): Promise<unknown>;
   /** Only rolling cleanup uses list/delete; both are present on the actual binding. */
   list(options?: {

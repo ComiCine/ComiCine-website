@@ -27,6 +27,24 @@ The stages are separate `worker_runs` jobs on purpose (`config_backup`, never a 
 week cannot hide behind a healthy archive. Each stage has its own `try`/`catch`, so one failure
 never cancels the other, and one failing table never discards the rest.
 
+
+Authorized clients can request `GET /archive/YYYY_MM_DD` on the archive Worker with the
+existing `Authorization: Bearer <SYNC_TOKEN>` header. The response streams all four gzip
+objects as `multipart/mixed` from a single resolved version; it does not buffer the archive.
+A missing or incomplete archive returns 404, and unauthorized requests return 401.
+
+Analytics readers must read `analytics/YYYY_MM_DD/_complete.json` once, then read all four
+objects from its `prefix`; `readArchive` in `src/index.ts` implements this protocol. A missing
+marker means the archive is incomplete. New runs publish unique `versions/<uuid>/` directories
+only after all four writes succeed, so concurrent publication cannot change a reader's chosen
+version. Existing markers pointing at the date directory remain readable, and old fixed-path
+objects are preserved. For dates without existing fixed objects, a persistent mirror owner pins one published version
+and retries fill missing fixed paths without overwriting. Fixed-path readers can observe an
+incomplete mirror and cannot have atomic multi-object updates. Existing fixed objects are never
+replaced. Failed attempts leave unpublished objects. This guarantee assumes no
+old writer continues to overwrite the fixed paths when reading a legacy marker; old and new
+Worker versions should not run concurrently during rollout.
+
 ## Layout
 
 The day is the UTC day the snapshot was **taken**, not the day the data belongs to.

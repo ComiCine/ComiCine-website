@@ -201,9 +201,10 @@ function r2Stub(initial: Record<string, string> = {}, leakKeys: string[] = []) {
 
   const bucket = {
     async head(key: string) { return objects.has(key) ? { key } : null; },
+    async get(key: string) { const value = objects.get(key); return value === undefined ? null : { body: new Response(value).body! }; },
     async put(key: string, value: PutCall["value"], options?: PutCall["options"]) {
       puts.push({ key, value, options });
-      objects.set(key, "[written]");
+      objects.set(key, typeof value === "string" ? value : "[written]");
       return { key };
     },
     async list(opts: { prefix?: string; delimiter?: string; cursor?: string } = {}) {
@@ -794,14 +795,14 @@ describe("config backup runs inside the archive Worker", () => {
     const analyticsKeys = r2.puts
       .map((call) => call.key)
       .filter((key) => key.startsWith("analytics/"));
-    expect(analyticsKeys).toHaveLength(25);
+    expect(analyticsKeys).toHaveLength(50);
     // This is the semantic distinction: analytics/ uses the data's day (yesterday), while backup/ uses the run day.
     const now = new Date();
     const todayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
     const dataDay = new Date(todayStart - 86400 * 1000).toISOString().slice(0, 10).replaceAll("-", "_");
     const runDay = utcDayStamp(now);
     expect(dataDay).not.toBe(runDay);
-    expect(analyticsKeys).toContain(`analytics/${dataDay}/events.jsonl.gz`);
+    expect(analyticsKeys.some((key) => key.startsWith(`analytics/${dataDay}/versions/`) && key.endsWith("/events.jsonl.gz"))).toBe(true);
 
     const inserts = d1.calls.filter((call) => /INSERT INTO worker_runs/.test(call.sql));
     expect(inserts.map((call) => call.values[0])).toEqual([JOB, CONFIG_JOB]);

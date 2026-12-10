@@ -8,7 +8,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import worker, { archivePreviousDay, catchUpArchives, runArchive } from "./index";
+import worker, { archivePreviousDay, catchUpArchives, readArchive, runArchive } from "./index";
 
 const scheduled = worker.scheduled;
 
@@ -105,7 +105,7 @@ describe("d1 archive", () => {
       events: 1,
     });
     expect(f.put).toHaveBeenCalledTimes(5);
-    expect(f.put.mock.calls[0][0]).toBe("analytics/2026_09_08/visitor_rollups.jsonl.gz");
+    expect(f.put.mock.calls[0][0]).toMatch(/^analytics\/2026_09_08\/versions\/[0-9a-f-]+\/visitor_rollups\.jsonl\.gz$/);
     expect(f.put.mock.calls[0][2]).toEqual({
       httpMetadata: { contentType: "application/x-ndjson", contentEncoding: "gzip" },
     });
@@ -119,7 +119,7 @@ describe("d1 archive", () => {
       head: async (key: string) => objects.has(key) ? { key } : null,
       get: async (key: string) => objects.has(key) ? { body: objects.get(key) } : null,
       put: async (key: string, value: unknown) => {
-        if (fail && key === "analytics/2026_09_08/events.jsonl.gz") throw new Error("simulated R2 failure");
+        if (fail && key.startsWith("analytics/2026_09_08/versions/") && key.endsWith("/events.jsonl.gz")) throw new Error("simulated R2 failure");
         objects.set(key, value);
       },
     };
@@ -139,33 +139,50 @@ describe("d1 archive", () => {
     expect(f.stub.calls.filter((c) => /FROM (visitor_rollups|visitors_v2|ray_log_v2|events)/.test(c.sql))).toHaveLength(queryCount);
   });
 
-  it("does not trust four unmarked legacy objects and preserves them during a full retry", async () => {
+  it("preserves unmarked fixed objects and publishes a new version", async () => {
     const f = env();
     const prefix = "analytics/2026_09_08/";
-    const tables = ["visitor_rollups", "visitors_v2", "ray_log_v2", "events"];
-    const objects = new Map<string, unknown>(tables.map((table) => [`${prefix}${table}.jsonl.gz`, `legacy-${table}`]));
-    let fail = true;
+    const objects = new Map<string, unknown>([[`${prefix}events.jsonl.gz`, "legacy"]]);
     const bucket = {
       head: async (key: string) => objects.has(key) ? { key } : null,
       get: async (key: string) => objects.has(key) ? { body: objects.get(key) } : null,
-      put: async (key: string, value: unknown) => {
-        if (fail && key === `${prefix}retry/events.jsonl.gz`) throw new Error("retry failed");
-        objects.set(key, value);
+      put: async (key: string, value: unknown) => { objects.set(key, value); },
+    };
+    await catchUpArchives({ ...f.env, ARCHIVE: bucket } as never, new Date("2026-09-09T00:00:00Z"));
+    const marker = JSON.parse(objects.get(`${prefix}_complete.json`) as string);
+    expect(marker.prefix).toMatch(/^analytics\/2026_09_08\/versions\//);
+    expect(objects.get(`${prefix}events.jsonl.gz`)).toBe("legacy");
+    expect(objects.has(`${marker.prefix}events.jsonl.gz`)).toBe(true);
+  });
+
+  it("resumes an interrupted compatibility mirror from its pinned version", async () => {
+    const f = env();
+    const root = "analytics/2026_09_08/";
+    const objects = new Map<string, Uint8Array>();
+    let fail = true;
+    const bucket = {
+      head: async (key: string) => objects.has(key) ? { key } : null,
+      get: async (key: string) => objects.has(key) ? { body: new Response(Uint8Array.from(objects.get(key)!).buffer).body! } : null,
+      put: async (key: string, value: string | ArrayBuffer | ReadableStream<Uint8Array>, options?: { onlyIf?: Headers }) => {
+        if (options?.onlyIf) expect(options.onlyIf.get("If-None-Match")).toBe("*");
+        if (options?.onlyIf && objects.has(key)) return null;
+        if (fail && key === `${root}events.jsonl.gz`) throw new Error("mirror interrupted");
+        objects.set(key, new Uint8Array(await new Response(value).arrayBuffer()));
+        return { key };
       },
     };
     const localEnv = { ...f.env, ARCHIVE: bucket };
     const now = new Date("2026-09-09T00:00:00Z");
-    await expect(catchUpArchives(localEnv as never, now)).rejects.toThrow("retry failed");
-    expect(objects.has(`${prefix}_complete.json`)).toBe(false);
-    for (const table of tables) expect(objects.get(`${prefix}${table}.jsonl.gz`)).toBe(`legacy-${table}`);
+    await expect(catchUpArchives(localEnv as never, now)).rejects.toThrow("mirror interrupted");
+    const owner = JSON.parse(new TextDecoder().decode(objects.get(`${root}_mirror.json`)));
+    const firstMarker = JSON.parse(new TextDecoder().decode(objects.get(`${root}_complete.json`)));
+    expect(owner.prefix).toBe(firstMarker.prefix);
+    await archivePreviousDay(localEnv as never, now);
+    expect(JSON.parse(new TextDecoder().decode(objects.get(`${root}_complete.json`))).prefix).not.toBe(owner.prefix);
     fail = false;
     await catchUpArchives(localEnv as never, now);
-    const marker = JSON.parse(objects.get(`${prefix}_complete.json`) as string);
-    expect(marker.prefix).toBe(prefix);
-    for (const table of tables) {
-      expect(objects.has(`${prefix}retry/${table}.jsonl.gz`)).toBe(true);
-      expect(objects.get(`${prefix}legacy/${table}.jsonl.gz`)).toBe(`legacy-${table}`);
-      expect(objects.get(`${prefix}${table}.jsonl.gz`)).toBe(objects.get(`${prefix}retry/${table}.jsonl.gz`));
+    for (const name of ["visitor_rollups", "visitors_v2", "ray_log_v2", "events"]) {
+      expect(objects.get(`${root}${name}.jsonl.gz`)).toEqual(objects.get(`${owner.prefix}${name}.jsonl.gz`));
     }
   });
 
@@ -185,22 +202,63 @@ describe("d1 archive", () => {
     expect(updates[0].values[1]).toBe("failed");
   });
 
-  it("leaves no completion marker when promotion fails and preserves original objects", async () => {
+  it("reads one pinned version across a concurrent publication and accepts legacy markers", async () => {
     const f = env();
-    const prefix = "analytics/2026_09_08/";
-    const objects = new Map<string, unknown>([[`${prefix}events.jsonl.gz`, "original"]]);
+    const root = "analytics/2026_09_08/";
+    const objects = new Map<string, string>();
+    const body = (value: string) => new Response(value).body!;
+    let swap = false;
     const bucket = {
       head: async (key: string) => objects.has(key) ? { key } : null,
-      get: async (key: string) => objects.has(key) ? { body: objects.get(key) } : null,
+      get: async (key: string) => {
+        const value = objects.get(key);
+        if (key === `${root}_complete.json` && swap) {
+          swap = false;
+          await archivePreviousDay(localEnv as never, new Date("2026-09-09T00:00:00Z"));
+        }
+        return value === undefined ? null : { body: body(value) };
+      },
       put: async (key: string, value: unknown) => {
-        if (key === `${prefix}events.jsonl.gz`) throw new Error("promotion failed");
-        objects.set(key, value);
+        objects.set(key, typeof value === "string" ? value : "table");
       },
     };
-    await expect(catchUpArchives({ ...f.env, ARCHIVE: bucket } as never, new Date("2026-09-09T00:00:00Z"))).rejects.toThrow("promotion failed");
-    expect(objects.has(`${prefix}_complete.json`)).toBe(false);
-    expect(objects.get(`${prefix}legacy/events.jsonl.gz`)).toBe("original");
-    expect(objects.get(`${prefix}events.jsonl.gz`)).toBe("original");
+    const localEnv = { ...f.env, ARCHIVE: bucket };
+    await archivePreviousDay(localEnv as never, new Date("2026-09-09T00:00:00Z"));
+    const first = JSON.parse(objects.get(`${root}_complete.json`)!);
+    for (const name of ["visitor_rollups", "visitors_v2", "ray_log_v2", "events"]) objects.set(`${first.prefix}${name}.jsonl.gz`, "first");
+    swap = true;
+    const result = await readArchive(localEnv as never, "2026_09_08");
+    expect(JSON.parse(objects.get(`${root}_complete.json`)!).prefix).not.toBe(first.prefix);
+    expect(await Promise.all(Object.values(result).map((stream) => new Response(stream).text()))).toEqual(["first", "first", "first", "first"]);
+    objects.set(`${root}_complete.json`, JSON.stringify({ day: "2026_09_08", prefix: root }));
+    for (const name of Object.keys(result)) objects.set(`${root}${name}.jsonl.gz`, "legacy");
+    const legacy = await readArchive(localEnv as never, "2026_09_08");
+    expect(await Promise.all(Object.values(legacy).map((stream) => new Response(stream).text()))).toEqual(["legacy", "legacy", "legacy", "legacy"]);
+    objects.delete(`${root}events.jsonl.gz`);
+    await expect(readArchive(localEnv as never, "2026_09_08")).rejects.toThrow("Missing archive table");
+  });
+
+  it("keeps the previous published version when marker publication fails", async () => {
+    const f = env();
+    const root = "analytics/2026_09_08/";
+    const objects = new Map<string, string>();
+    let failMarker = false;
+    const bucket = {
+      head: async (key: string) => objects.has(key) ? { key } : null,
+      get: async (key: string) => objects.has(key) ? { body: new Response(objects.get(key)).body! } : null,
+      put: async (key: string, value: unknown) => {
+        if (failMarker && key === `${root}_complete.json`) throw new Error("marker failed");
+        objects.set(key, typeof value === "string" ? value : "table");
+      },
+    };
+    const localEnv = { ...f.env, ARCHIVE: bucket };
+    await expect(readArchive(localEnv as never, "2026_09_08")).rejects.toThrow("incomplete");
+    await archivePreviousDay(localEnv as never, new Date("2026-09-09T00:00:00Z"));
+    const previous = objects.get(`${root}_complete.json`);
+    failMarker = true;
+    await expect(archivePreviousDay(localEnv as never, new Date("2026-09-09T00:00:00Z"))).rejects.toThrow("marker failed");
+    expect(objects.get(`${root}_complete.json`)).toBe(previous);
+    expect(Object.keys(await readArchive(localEnv as never, "2026_09_08"))).toHaveLength(4);
   });
 
   it("writes one worker_runs row with job=d1_archive and outcome=ok", async () => {
@@ -300,6 +358,36 @@ describe("d1 archive health endpoint", () => {
     new Request("https://comicine-d1-archive.comicine.workers.dev/?health=1", {
       headers: auth ? { Authorization: auth } : {},
     });
+
+  it("authenticates and streams all tables from the marker's single version", async () => {
+    const f = env();
+    const root = "analytics/2026_09_08/";
+    const first = `${root}versions/11111111-1111-4111-8111-111111111111/`;
+    const second = `${root}versions/22222222-2222-4222-8222-222222222222/`;
+    const names = ["visitor_rollups", "visitors_v2", "ray_log_v2", "events"];
+    const objects = new Map<string, string>(names.flatMap((name) => [[`${first}${name}.jsonl.gz`, `first-${name}`], [`${second}${name}.jsonl.gz`, `second-${name}`]]));
+    objects.set(`${root}_complete.json`, JSON.stringify({ day: "2026_09_08", prefix: first }));
+    const get = vi.fn(async (key: string) => {
+      const value = objects.get(key);
+      if (key === `${root}_complete.json`) objects.set(key, JSON.stringify({ day: "2026_09_08", prefix: second }));
+      return value === undefined ? null : { body: new Response(value).body! };
+    });
+    const localEnv = { ...f.env, ARCHIVE: { ...f.env.ARCHIVE, get } };
+    const url = "https://comicine-d1-archive.comicine.workers.dev/archive/2026_09_08";
+    expect((await worker.fetch(new Request(url), localEnv as never)).status).toBe(401);
+    expect(get).not.toHaveBeenCalled();
+    const response = await worker.fetch(new Request(url, { headers: { Authorization: "Bearer s3cret-token" } }), localEnv as never);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toMatch(/^multipart\/mixed; boundary=/);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const body = await response.text();
+    for (const name of names) {
+      expect(body).toContain(`filename="${name}.jsonl.gz"`);
+      expect(body).toContain(`first-${name}`);
+      expect(body).not.toContain(`second-${name}`);
+    }
+    expect(get.mock.calls.filter(([key]) => key === `${root}_complete.json`)).toHaveLength(1);
+  });
 
   it("rejects unauthenticated callers with 401", async () => {
     const f = env();
