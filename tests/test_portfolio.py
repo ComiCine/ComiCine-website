@@ -8,6 +8,8 @@
 """Dynamic portfolio layout: the number of cards follows the image count in src/static/portfolio."""
 
 import re
+import subprocess
+from pathlib import Path
 
 import pytest
 from PIL import features
@@ -91,6 +93,38 @@ def test_home_renders_one_card_per_portfolio_image():
             f"/static/portfolio/thumbs/{item['stem']}-{item['default_thumb_width']}.webp"
             in html
         )
+
+
+def test_scroll_hint_is_a_native_portfolio_link():
+    html = build.render_page(RENDER_APP, "index.html", "/", "zh-cn")
+    assert re.search(r'<a class="scroll-hint-inner" href="/portfolio">', html)
+
+
+def test_portfolio_loads_visible_images_first():
+    script = Path(__file__).resolve().parents[1] / "src/static/js/index.js"
+    subprocess.run(
+        ["node", "-e", r"""
+const assert = require('node:assert/strict');
+const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const body = source.slice(source.indexOf('function loadWorkImages()'), source.indexOf('\n/*\n   Home page scroll transitions:'));
+const makeImage = top => ({
+  dataset: {src: 'image.webp', srcset: 'image.webp 480w'},
+  getBoundingClientRect: () => ({top, bottom: top + 200}),
+  closest: () => ({querySelectorAll: () => []}),
+  removeAttribute: () => {},
+});
+const visible = makeImage(100), below = makeImage(900);
+global.window = {innerHeight: 800};
+global.document = {querySelectorAll: () => [visible, below]};
+eval(body + '\nloadWorkImages();');
+assert.equal(visible.loading, 'eager');
+assert.equal(visible.fetchPriority, 'high');
+assert.equal(below.loading, 'lazy');
+assert.equal(below.fetchPriority, undefined);
+assert.equal(below.src, 'image.webp');
+""", str(script)],
+        check=True,
+    )
 
 
 def test_body_exposes_portfolio_thumbs_for_prefetch():

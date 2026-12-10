@@ -228,7 +228,7 @@ export const EXCLUDED_TABLES: readonly ExcludedTable[] = [
   },
   {
     name: "visitor_rollups",
-    why: "Already archived every day to analytics/YYYY_MM_DD/ (90-day window) by this Worker; separate prefix and separate retention on purpose.",
+    why: "Already archived every day to analytics/YYYY_MM_DD/ (30-day window) by this Worker; separate prefix and separate retention on purpose.",
   },
   {
     name: "visitors_v2",

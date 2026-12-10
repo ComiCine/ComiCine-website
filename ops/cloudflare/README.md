@@ -380,7 +380,7 @@ make the IP List self-verifying.
 
 Both cron Workers used to call `ctx.waitUntil(asyncWork(env))`, so a rejected promise
 was swallowed and the Cloudflare cron panel still showed the run as fine. A sync or
-archive failure produced no record anywhere. Migration `018_worker_runs.sql` closes
+archive failure produced no record anywhere. The archive cron checks the previous five complete UTC days, within the seven-day ray-log retention window. A date is marked complete in R2 only after all four table objects are written; later runs skip completed dates and retry incomplete ones. Existing unmarked objects are preserved under `legacy/`; a full replacement set is staged under `retry/` and then copied to the original fixed paths before the completion marker is written. Readers can continue using those fixed paths; the marker identifies a completed set. Outages longer than the lookback require separate investigation because older D1 data may already have expired. Migration `018_worker_runs.sql` closes
 that gap:
 
 | column | meaning |

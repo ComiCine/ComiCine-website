@@ -8,7 +8,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import worker, { archivePreviousDay, runArchive } from "./index";
+import worker, { archivePreviousDay, catchUpArchives, runArchive } from "./index";
 
 const scheduled = worker.scheduled;
 
@@ -70,7 +70,7 @@ function env(stub = d1Stub()) {
   return {
     env: {
       DB: stub.db,
-      ARCHIVE: { put },
+      ARCHIVE: { put, head: vi.fn().mockResolvedValue(null) },
       SYNC_TOKEN: "s3cret-token",
     },
     put,
@@ -104,11 +104,103 @@ describe("d1 archive", () => {
       ray_log_v2: 1,
       events: 1,
     });
-    expect(f.put).toHaveBeenCalledTimes(4);
+    expect(f.put).toHaveBeenCalledTimes(5);
     expect(f.put.mock.calls[0][0]).toBe("analytics/2026_09_08/visitor_rollups.jsonl.gz");
     expect(f.put.mock.calls[0][2]).toEqual({
       httpMetadata: { contentType: "application/x-ndjson", contentEncoding: "gzip" },
     });
+  });
+
+  it("retries incomplete days, marks only after all tables, and skips completed days", async () => {
+    const objects = new Map<string, unknown>();
+    let fail = true;
+    const f = env();
+    const bucket = {
+      head: async (key: string) => objects.has(key) ? { key } : null,
+      get: async (key: string) => objects.has(key) ? { body: objects.get(key) } : null,
+      put: async (key: string, value: unknown) => {
+        if (fail && key === "analytics/2026_09_08/events.jsonl.gz") throw new Error("simulated R2 failure");
+        objects.set(key, value);
+      },
+    };
+    const localEnv = { ...f.env, ARCHIVE: bucket };
+    const now = new Date("2026-09-09T00:00:00Z");
+    await expect(catchUpArchives(localEnv as never, now)).rejects.toThrow("simulated R2 failure");
+    expect(objects.has("analytics/2026_09_08/_complete.json")).toBe(false);
+    const updates = f.stub.calls.filter((c) => /UPDATE worker_runs/.test(c.sql));
+    expect(updates.at(-1)?.values[1]).toBe("failed");
+    expect(objects.has("analytics/2026_09_07/_complete.json")).toBe(true);
+    expect([...objects.keys()].some((key) => key.includes("2026_09_03"))).toBe(false);
+    fail = false;
+    await catchUpArchives(localEnv as never, now);
+    expect(objects.has("analytics/2026_09_08/_complete.json")).toBe(true);
+    const queryCount = f.stub.calls.filter((c) => /FROM (visitor_rollups|visitors_v2|ray_log_v2|events)/.test(c.sql)).length;
+    await catchUpArchives(localEnv as never, now);
+    expect(f.stub.calls.filter((c) => /FROM (visitor_rollups|visitors_v2|ray_log_v2|events)/.test(c.sql))).toHaveLength(queryCount);
+  });
+
+  it("does not trust four unmarked legacy objects and preserves them during a full retry", async () => {
+    const f = env();
+    const prefix = "analytics/2026_09_08/";
+    const tables = ["visitor_rollups", "visitors_v2", "ray_log_v2", "events"];
+    const objects = new Map<string, unknown>(tables.map((table) => [`${prefix}${table}.jsonl.gz`, `legacy-${table}`]));
+    let fail = true;
+    const bucket = {
+      head: async (key: string) => objects.has(key) ? { key } : null,
+      get: async (key: string) => objects.has(key) ? { body: objects.get(key) } : null,
+      put: async (key: string, value: unknown) => {
+        if (fail && key === `${prefix}retry/events.jsonl.gz`) throw new Error("retry failed");
+        objects.set(key, value);
+      },
+    };
+    const localEnv = { ...f.env, ARCHIVE: bucket };
+    const now = new Date("2026-09-09T00:00:00Z");
+    await expect(catchUpArchives(localEnv as never, now)).rejects.toThrow("retry failed");
+    expect(objects.has(`${prefix}_complete.json`)).toBe(false);
+    for (const table of tables) expect(objects.get(`${prefix}${table}.jsonl.gz`)).toBe(`legacy-${table}`);
+    fail = false;
+    await catchUpArchives(localEnv as never, now);
+    const marker = JSON.parse(objects.get(`${prefix}_complete.json`) as string);
+    expect(marker.prefix).toBe(prefix);
+    for (const table of tables) {
+      expect(objects.has(`${prefix}retry/${table}.jsonl.gz`)).toBe(true);
+      expect(objects.get(`${prefix}legacy/${table}.jsonl.gz`)).toBe(`legacy-${table}`);
+      expect(objects.get(`${prefix}${table}.jsonl.gz`)).toBe(objects.get(`${prefix}retry/${table}.jsonl.gz`));
+    }
+  });
+
+  it("records a head failure as the single overall run even when other days succeed", async () => {
+    const f = env();
+    const bucket = {
+      ...f.env.ARCHIVE,
+      head: async (key: string) => {
+        if (key === "analytics/2026_09_08/_complete.json") throw new Error("head failed");
+        return null;
+      },
+    };
+    await expect(catchUpArchives({ ...f.env, ARCHIVE: bucket } as never, new Date("2026-09-09T00:00:00Z"))).rejects.toThrow("head failed");
+    expect(f.stub.calls.filter((c) => /INSERT INTO worker_runs/.test(c.sql))).toHaveLength(1);
+    const updates = f.stub.calls.filter((c) => /UPDATE worker_runs/.test(c.sql));
+    expect(updates).toHaveLength(1);
+    expect(updates[0].values[1]).toBe("failed");
+  });
+
+  it("leaves no completion marker when promotion fails and preserves original objects", async () => {
+    const f = env();
+    const prefix = "analytics/2026_09_08/";
+    const objects = new Map<string, unknown>([[`${prefix}events.jsonl.gz`, "original"]]);
+    const bucket = {
+      head: async (key: string) => objects.has(key) ? { key } : null,
+      get: async (key: string) => objects.has(key) ? { body: objects.get(key) } : null,
+      put: async (key: string, value: unknown) => {
+        if (key === `${prefix}events.jsonl.gz`) throw new Error("promotion failed");
+        objects.set(key, value);
+      },
+    };
+    await expect(catchUpArchives({ ...f.env, ARCHIVE: bucket } as never, new Date("2026-09-09T00:00:00Z"))).rejects.toThrow("promotion failed");
+    expect(objects.has(`${prefix}_complete.json`)).toBe(false);
+    expect(objects.get(`${prefix}legacy/events.jsonl.gz`)).toBe("original");
+    expect(objects.get(`${prefix}events.jsonl.gz`)).toBe("original");
   });
 
   it("writes one worker_runs row with job=d1_archive and outcome=ok", async () => {
@@ -171,13 +263,13 @@ describe("d1 archive", () => {
       },
     };
     const put = vi.fn().mockResolvedValue({ key: "ok" });
-    const brokenEnv = { DB: brokenDb, ARCHIVE: { put }, SYNC_TOKEN: "s3cret-token" };
+    const brokenEnv = { DB: brokenDb, ARCHIVE: { put, head: vi.fn().mockResolvedValue(null) }, SYNC_TOKEN: "s3cret-token" };
 
     // A bookkeeping failure must not break the archive; all four objects should still be written to R2.
     const { counts, runId } = await runArchive(brokenEnv as never, new Date("2026-09-09T00:00:00Z"));
     expect(runId).toBeNull();
     expect(counts).toEqual({ visitor_rollups: 1, visitors_v2: 1, ray_log_v2: 1, events: 1 });
-    expect(put).toHaveBeenCalledTimes(4);
+    expect(put).toHaveBeenCalledTimes(5);
     expect(errors.some((l) => l.includes("worker_run_store_error"))).toBe(true);
   });
 

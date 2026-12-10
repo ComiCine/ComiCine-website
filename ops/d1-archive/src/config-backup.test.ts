@@ -200,6 +200,7 @@ function r2Stub(initial: Record<string, string> = {}, leakKeys: string[] = []) {
   const lists: { prefix?: string; delimiter?: string; cursor?: string }[] = [];
 
   const bucket = {
+    async head(key: string) { return objects.has(key) ? { key } : null; },
     async put(key: string, value: PutCall["value"], options?: PutCall["options"]) {
       puts.push({ key, value, options });
       objects.set(key, "[written]");
@@ -793,7 +794,7 @@ describe("config backup runs inside the archive Worker", () => {
     const analyticsKeys = r2.puts
       .map((call) => call.key)
       .filter((key) => key.startsWith("analytics/"));
-    expect(analyticsKeys).toHaveLength(4);
+    expect(analyticsKeys).toHaveLength(25);
     // This is the semantic distinction: analytics/ uses the data's day (yesterday), while backup/ uses the run day.
     const now = new Date();
     const todayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
@@ -872,7 +873,7 @@ describe("config backup runs inside the archive Worker", () => {
 
     expect(waited).toHaveLength(1);
     const analyticsPuts = boom.mock.calls.filter((call) => String(call[0]).startsWith("analytics/"));
-    expect(analyticsPuts).toHaveLength(4);
+    expect(analyticsPuts).toHaveLength(25);
     expect(errors.some((line) => line.includes("R2 unavailable"))).toBe(true);
   });
 });

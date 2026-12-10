@@ -32,8 +32,8 @@ See ADDITIONAL_TERMS.txt.
 <meta name="twitter:title" content="{{ _('page_title_home') }}">
 <meta name="twitter:description" content="{{ _('meta_description_home') }}">
 <meta name="twitter:image" content="{{ image_asset_base }}/static/icons/comicine-xtext.png?v=5">
-<link rel="preload" as="script" href="/static/js/index.js?v=12">
-<link rel="stylesheet" href="/static/css/index.css?v=20">
+<link rel="preload" as="script" href="/static/js/index.js?v=13">
+<link rel="stylesheet" href="/static/css/index.css?v=21">
 {% endblock %}
 
 {% block footer %}{% endblock %}
@@ -46,10 +46,10 @@ See ADDITIONAL_TERMS.txt.
 <div id="home-screen" class="page-layer">
     <section class="flex-grow flex flex-col justify-center items-center text-center px-6"></section>
     <div class="scroll-hint reveal-item">
-        <div class="scroll-hint-inner">
+        <a class="scroll-hint-inner" href="/portfolio">
             <span data-i18n="scroll_down">{{ _('scroll_down') }}</span>
             <svg class="scroll-hint-arrow" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-        </div>
+        </a>
     </div>
 </div>
 
@@ -72,9 +72,7 @@ See ADDITIONAL_TERMS.txt.
                         <img class="work-img"
                             data-src="{{ image_asset_base }}/static/portfolio/thumbs/{{ item.stem }}-{{ item.default_thumb_width }}.webp"
                             data-srcset="{% for width in item.thumb_widths %}{{ image_asset_base }}/static/portfolio/thumbs/{{ item.stem }}-{{ width }}.webp {{ width }}w{% if not loop.last %}, {% endif %}{% endfor %}"
-                            {# Intrinsic width/height preserve the source ratio; sizes selects the thumbnail width.
-                               No fetchpriority: every card is below the fold and the home LCP is the centered
-                               text wordmark, so high would compete with it while lazy already deprioritizes. #}
+                            {# Intrinsic width/height preserve the source ratio; sizes selects the thumbnail width. #}
                             sizes="{{ thumb_sizes }}" width="{{ item.width }}" height="{{ item.height }}" loading="lazy" decoding="async" referrerpolicy="origin"
                             alt="{{ _('alt_outdoor_shot', num=item.num) }}" data-i18n-attr="alt:alt_outdoor_shot;num={{ item.num }}">
                     </picture>
@@ -90,5 +88,5 @@ See ADDITIONAL_TERMS.txt.
 {% endblock %}
 
 {% block scripts %}
-    <script src="/static/js/index.js?v=12" defer></script>
+    <script src="/static/js/index.js?v=13" defer></script>
 {% endblock %}

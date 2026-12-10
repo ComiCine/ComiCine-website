@@ -238,11 +238,13 @@ setTimeout(function() {
         if (!data || typeof data !== 'object' || !validRateDate(data.date)) return false;
         if (!Number.isFinite(data.savedAt)) return false;
         if (!data.rates || typeof data.rates !== 'object' || Array.isArray(data.rates)) return false;
+        if (!data.rateDates || typeof data.rateDates !== 'object' || Array.isArray(data.rateDates)) return false;
         if (!data.currencies || typeof data.currencies !== 'object' || Array.isArray(data.currencies)) return false;
         var codes = Object.keys(data.rates);
         if (data.rates.CNY !== 1 || !codes.some(function(code) { return code !== 'CNY'; })) return false;
         if (codes.some(function(code) {
-            return !/^[A-Z]{3}$/.test(code) || !Number.isFinite(data.rates[code]) || data.rates[code] <= 0;
+            return !/^[A-Z]{3}$/.test(code) || !Number.isFinite(data.rates[code]) || data.rates[code] <= 0 ||
+                (code !== 'CNY' && !validRateDate(data.rateDates[code]));
         })) return false;
         var age = Math.max(0, Date.now() - data.savedAt);
         if (age > MAX_STALE_MS || data.savedAt - Date.now() > FRESH_MS) return false;
@@ -402,6 +404,10 @@ setTimeout(function() {
 
     var lastStatus = { data: null, failed: false };
 
+    function selectedRateDate(data) {
+        return selected && selected !== 'CNY' && data.rateDates[selected] || data.date;
+    }
+
     function updateStatus(data, failed) {
         lastStatus = { data: data || null, failed: failed === true };
         // The rate date is data, not a static dictionary entry; drop the key so base.js
@@ -417,11 +423,11 @@ setTimeout(function() {
         if (failed) {
             // Distinguish "stale but usable cached rates" from "no rates at all".
             status.textContent = data
-                ? translate('currency_cached_rates', { date: data.date })
+                ? translate('currency_cached_rates', { date: selectedRateDate(data) })
                 : translate('currency_api_unavailable');
             return;
         }
-        if (data) status.textContent = translate('currency_rate_date', { date: data.date });
+        if (data) status.textContent = translate('currency_rate_date', { date: selectedRateDate(data) });
         else status.textContent = translate('currency_loading');
     }
 
@@ -644,8 +650,14 @@ setTimeout(function() {
                     var amount = cny * rate;
                     if (Number.isFinite(amount)) {
                         try {
-                            var formatted = amountFormatter(selected).format(amount);
-                            var rateDate = currencyData.rateDates && currencyData.rateDates[selected] || currencyData.date;
+                            var formatter = amountFormatter(selected);
+                            var formatted = formatter.format(amount);
+                            if (amount > 0 && amount < 0.5 * Math.pow(10, -formatter.resolvedOptions().maximumFractionDigits)) {
+                                formatted = new Intl.NumberFormat(document.documentElement.lang || 'en', {
+                                    maximumSignificantDigits: 3
+                                }).format(amount);
+                            }
+                            var rateDate = selectedRateDate(currencyData);
                             text = '≈ ' + selected + ' ' + formatted;
                             label = translate('currency_reference_label', { code: selected, amount: formatted, date: rateDate });
                         } catch (_) {}
@@ -731,6 +743,7 @@ setTimeout(function() {
         var code = option.dataset.currencyCode;
         if (!/^[A-Z]{3}$/.test(code || '') || (code !== 'CNY' && ratesFailed && (!currencyData || !Number.isFinite(currencyData.rates[code])))) return;
         setSelectedCurrency(code);
+        updateStatus(currencyData, ratesFailed);
         syncRenderedSelection();
         applyReferences();
         closePicker();
@@ -750,6 +763,7 @@ setTimeout(function() {
         if (code === selected) return;
         selected = code;
         reconcileSelection(currencyData, false);
+        updateStatus(currencyData, ratesFailed);
         renderedData = null;
         scheduleRenderOptions(true);
         applyReferences();

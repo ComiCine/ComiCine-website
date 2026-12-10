@@ -46,7 +46,10 @@ import { logRun } from "./log";
 
 interface Env {
   DB: D1Database;
-  ARCHIVE: R2Bucket;
+  ARCHIVE: R2Bucket & {
+    head(key: string): Promise<unknown | null>;
+    get(key: string): Promise<{ body: ReadableStream<Uint8Array> } | null>;
+  };
   /** Shared health-endpoint secret used with comicine-blocklist-sync; HTTP fails closed when unset. */
   SYNC_TOKEN?: string;
 }
@@ -104,21 +107,46 @@ function previousUtcDay(now = new Date()): { day: string; start: number; end: nu
   return utcDateParts(todayStart - 86400);
 }
 
-async function archiveTable(env: Env, table: TableSpec, day: { day: string; start: number; end: number }): Promise<number> {
+async function archiveTable(env: Env, table: TableSpec, day: { day: string; start: number; end: number }, prefix: string): Promise<number> {
   // visitor_rollups uses bucket_hour; the other analytics tables use ts. Both are UTC epoch seconds.
   const rows = await env.DB.prepare(table.sql).bind(day.start, day.end).all();
   // Shared with the configuration snapshot (see ./jsonl.ts): both paths must use the exact same byte format.
   const payload = await gzipJsonl(rows.results ?? []);
-  await env.ARCHIVE.put(`analytics/${day.day}/${table.name}.jsonl.gz`, payload, {
+  await env.ARCHIVE.put(`${prefix}${table.name}.jsonl.gz`, payload, {
     httpMetadata: { contentType: "application/x-ndjson", contentEncoding: "gzip" },
   });
   return rows.results?.length ?? 0;
 }
 
-export async function archivePreviousDay(env: Env, now = new Date()): Promise<Record<string, number>> {
+export async function archivePreviousDay(env: Env, now = new Date(), useRetryPrefix = false): Promise<Record<string, number>> {
   const day = previousUtcDay(now);
   const counts: Record<string, number> = {};
-  for (const table of TABLES) counts[table.name] = await archiveTable(env, table, day);
+  const canonicalPrefix = `analytics/${day.day}/`;
+  const prefix = `${canonicalPrefix}${useRetryPrefix ? "retry/" : ""}`;
+  if (useRetryPrefix) {
+    for (const table of TABLES) {
+      const name = `${table.name}.jsonl.gz`;
+      if (await env.ARCHIVE.head(`${canonicalPrefix}legacy/${name}`)) continue;
+      const existing = await env.ARCHIVE.get(`${canonicalPrefix}${name}`);
+      if (existing) await env.ARCHIVE.put(`${canonicalPrefix}legacy/${name}`, existing.body, {
+        httpMetadata: { contentType: "application/x-ndjson", contentEncoding: "gzip" },
+      });
+    }
+  }
+  for (const table of TABLES) counts[table.name] = await archiveTable(env, table, day, prefix);
+  if (useRetryPrefix) {
+    for (const table of TABLES) {
+      const name = `${table.name}.jsonl.gz`;
+      const staged = await env.ARCHIVE.get(`${prefix}${name}`);
+      if (!staged) throw new Error(`Missing staged archive: ${prefix}${name}`);
+      await env.ARCHIVE.put(`${canonicalPrefix}${name}`, staged.body, {
+        httpMetadata: { contentType: "application/x-ndjson", contentEncoding: "gzip" },
+      });
+    }
+  }
+  await env.ARCHIVE.put(`${canonicalPrefix}_complete.json`, JSON.stringify({ day: day.day, prefix: canonicalPrefix, counts }), {
+    httpMetadata: { contentType: "application/json" },
+  });
   console.log(JSON.stringify({ event: "d1_archive", day: day.day, counts }));
   return counts;
 }
@@ -132,12 +160,13 @@ export async function archivePreviousDay(env: Env, now = new Date()): Promise<Re
 export async function runArchive(
   env: Env,
   now = new Date(),
+  useRetryPrefix = false,
 ): Promise<{ counts: Record<string, number>; runId: number | null }> {
   const startedAt = runStartedAt();
   const runId = await insertRun(env.DB, JOB, startedAt);
   logRun(JOB, { outcome: "started" });
   try {
-    const counts = await archivePreviousDay(env, now);
+    const counts = await archivePreviousDay(env, now, useRetryPrefix);
     await updateRun(env.DB, runId, {
       finishedAt: runStartedAt(),
       outcome: "ok",
@@ -157,6 +186,35 @@ export async function runArchive(
     logRun(JOB, { outcome: "failed", error: String(error), duration_ms: runStartedAt() - startedAt });
     throw error;
   }
+}
+
+/** Revisit only recent complete UTC days, within the shortest D1 retention window. */
+export async function catchUpArchives(env: Env, now = new Date()): Promise<void> {
+  const todayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const failures: string[] = [];
+  let total = 0;
+  const runId = await insertRun(env.DB, JOB, runStartedAt());
+  // Five days leave a full day of margin before the seven-day ray log retention cutoff.
+  for (let age = 1; age <= 5; age++) {
+    const day = utcDateParts(todayStart / 1000 - age * 86400);
+    const prefix = `analytics/${day.day}/`;
+    try {
+      if (await env.ARCHIVE.head(`${prefix}_complete.json`)) continue;
+      // Existing objects do not prove that all tables were written in the same successful run.
+      // Preserve them and write a complete replacement set under a separate prefix.
+      const existing = await Promise.all(TABLES.map((table) => env.ARCHIVE.head(`${prefix}${table.name}.jsonl.gz`)));
+      const counts = await archivePreviousDay(env, new Date(day.end * 1000), existing.some(Boolean));
+      total += Object.values(counts).reduce((sum, count) => sum + count, 0);
+    } catch (error) {
+      failures.push(`${day.day}: ${String(error)}`);
+    }
+  }
+  if (failures.length) {
+    const error = `Archive catch-up failed: ${failures.join("; ")}`;
+    await updateRun(env.DB, runId, { finishedAt: runStartedAt(), outcome: "failed", error, added: total, dryRun: false });
+    throw new Error(error);
+  }
+  await updateRun(env.DB, runId, { finishedAt: runStartedAt(), outcome: "ok", added: total, dryRun: false });
 }
 
 /**
@@ -223,11 +281,8 @@ export default {
     const work = (async () => {
       // Stage 1: archive analytics details (analytics/YYYY_MM_DD/, keyed by the UTC day the data belongs to).
       try {
-        const { counts } = await runArchive(env);
-        logRun(JOB, {
-          outcome: "scheduled_ok",
-          archived: Object.values(counts).reduce((sum, n) => sum + n, 0),
-        });
+        await catchUpArchives(env);
+        logRun(JOB, { outcome: "scheduled_ok" });
       } catch (error) {
         logRun(JOB, { outcome: "failed", stage: "scheduled", error: String(error) });
       }

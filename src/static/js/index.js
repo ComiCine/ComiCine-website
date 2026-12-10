@@ -23,20 +23,20 @@ function reducedMotion() {
    */
 function loadWorkImages() {
     document.querySelectorAll('.work-img[data-src]').forEach(function (img) {
+        var rect = img.getBoundingClientRect();
+        var visible = rect.bottom > 0 && rect.top < window.innerHeight;
+        img.loading = visible ? 'eager' : 'lazy';
+        if (visible) img.fetchPriority = 'high';
         var picture = img.closest('picture');
         if (picture) {
             picture.querySelectorAll('source[data-srcset]').forEach(function (source) {
                 source.srcset = source.dataset.srcset;
             });
         }
-        img.loading = 'eager';
         if (img.dataset.srcset) img.srcset = img.dataset.srcset;
         img.src = img.dataset.src;
         img.removeAttribute('data-src');
         img.removeAttribute('data-srcset');
-    });
-    document.querySelectorAll('.work-img:not([data-src])').forEach(function (img) {
-        img.loading = 'eager'; /* Start loading immediately after entering the portfolio. */
     });
 }
 
@@ -66,6 +66,12 @@ var homeRevealItems = homeScreen.querySelectorAll('.reveal-item');
 var workBoxes = document.querySelectorAll('.work-box');
 var heroTitle = document.getElementById('hero-title');
 var navLogo = document.getElementById('nav-logo');
+
+document.querySelector('.scroll-hint-inner').addEventListener('click', function(event) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    triggerCapture();
+});
 
 /* Portfolio cards are links; Enter/Space must activate the same delegated click action. */
 workBoxes.forEach(function(box) {
