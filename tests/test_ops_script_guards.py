@@ -382,11 +382,12 @@ def test_deploy_aborts_when_worktree_snapshot_cannot_be_created(tmp_path, failin
     assert git(["rev-parse", "HEAD"], repo).stdout.strip() == initial_head
 
 
-def test_deploy_accepts_configured_openpgp_key_id(tmp_path, deploy_test_signing_key):
+@pytest.mark.parametrize("key_length,exact", [(16, False), (16, True), (40, True)])
+def test_deploy_accepts_configured_openpgp_key_id(tmp_path, deploy_test_signing_key, key_length, exact):
     repo = make_repo(tmp_path)
     env = enable_test_signing(repo, deploy_test_signing_key)
     _, fingerprint = deploy_test_signing_key
-    git(["config", "user.signingkey", fingerprint[-16:]], repo)
+    git(["config", "user.signingkey", fingerprint[-key_length:] + ("!" if exact else "")], repo)
     (repo / "key_id_change.txt").write_text("signed with configured key ID\n")
 
     result = run([BASH, "ops/deploy.sh", "--commit"], cwd=repo, env=env)
@@ -669,7 +670,8 @@ def test_migrate_dry_run_preserves_the_legacy_004_key_mapping(tmp_path):
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "legacy migration group 004 uses stable keys 4001, 4002, and 4003" in result.stdout
-    assert "legacy version 4 marks all three as applied; next free number is 025" in result.stdout
+    next_number = max(int(name[:3]) for name in migration_names()) + 1
+    assert f"legacy version 4 marks all three as applied; next free number is {next_number:03d}" in result.stdout
     assert "warning: migration number 004" not in result.stdout
     for name, key in (
         ("004_auth_sessions.sql", 4001),

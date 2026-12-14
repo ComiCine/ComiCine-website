@@ -118,7 +118,7 @@
   "times": "{count}回",
   "unknown": "不明",
   "no_records": "記録がありません",
-  "ip_view_hint": "クリックしてこの訪問者の IP を新しいタブで表示（ipinfo.io）",
+  "ip_view_hint": "クリックして詳細を見る",
   "ip_unavailable": "この記録に表示できる IP はありません",
   "search_placeholder": "Apple Account を検索...",
   "add": "+ 追加",

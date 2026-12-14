@@ -118,7 +118,7 @@
   "times": "{count}회",
   "unknown": "알 수 없음",
   "no_records": "방문 기록 없음",
-  "ip_view_hint": "클릭하여 새 탭에서 이 방문자의 IP 보기(ipinfo.io)",
+  "ip_view_hint": "클릭하여 자세히 보기",
   "ip_unavailable": "이 기록에는 확인할 수 있는 IP가 없습니다",
   "search_placeholder": "Apple 어카운트 검색...",
   "add": "+ 추가",

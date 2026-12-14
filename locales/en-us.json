@@ -118,7 +118,7 @@
   "times": "{count}×",
   "unknown": "Unknown",
   "no_records": "No records yet",
-  "ip_view_hint": "Click to view this visitor's IP on ipinfo.io (new tab)",
+  "ip_view_hint": "Click to view details",
   "ip_unavailable": "No IP available for this record",
   "search_placeholder": "Search Apple Account...",
   "add": "+ Add",

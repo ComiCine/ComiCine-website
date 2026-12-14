@@ -20,6 +20,7 @@
  */
 
 import { logEvent } from "./_lib/logging";
+import { captureRequestHeaders } from "./_lib/request-headers";
 import { shouldLogDiagnostic } from "./_lib/sampling";
 import { configErrorResponse, runtimeConfigError, renewSessionCookie } from "./_lib/session";
 import {
@@ -491,6 +492,8 @@ export const onRequest: PagesFunction = async (context) => {
 // Request. Pass it to security headers and tracking so the request is parsed once.
   const url = requestUrl(request);
   const startedAt = Date.now();
+  const capture = captureRequestHeaders(env, request);
+  if (typeof context.waitUntil === "function") context.waitUntil(capture);
   let resp = withSecurityHeaders(request, await handleOnRequest(context), url);
   if (Object.prototype.hasOwnProperty.call(IDENTITY_SITE_ROLES, url.hostname) &&
       resp.status < 400 && url.pathname !== "/logout" && url.pathname !== "/identity/callback") {

@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+
+# ComiCine - serverless personal website and admin system
+# Copyright (C) 2026-Present ComiCine
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Capture one subsequent Pages Functions request using an ephemeral encryption key."""
+
+from __future__ import annotations
+
+import base64
+import json
+import secrets
+import sys
+import time
+from pathlib import Path
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from ops import d1_client  # noqa: E402
+
+
+def b64num(n: int) -> str:
+    return base64.urlsafe_b64encode(n.to_bytes((n.bit_length() + 7) // 8, "big")).rstrip(b"=").decode()
+
+
+def main() -> int:
+    cfg = d1_client.cloudflare_config(d1_client.load_env(ROOT / "secrets/webauthn.env"))
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    nums = key.public_key().public_numbers()
+    public_key = json.dumps({"kty": "RSA", "n": b64num(nums.n), "e": b64num(nums.e), "alg": "RSA-OAEP-256", "ext": True}, separators=(",", ":"))
+    nonce = secrets.token_hex(16)
+    def query(sql: str) -> list[dict]:
+        return d1_client.d1_query(cfg, sql)
+
+    query("CREATE TABLE IF NOT EXISTS request_header_capture (id INTEGER PRIMARY KEY, state TEXT NOT NULL, public_key TEXT NOT NULL, nonce TEXT NOT NULL, expires_at INTEGER NOT NULL, result TEXT)")
+    query("DELETE FROM request_header_capture WHERE expires_at <= unixepoch()")
+    try:
+        query(f"INSERT INTO request_header_capture (id,state,public_key,nonce,expires_at) VALUES (1,'armed','{public_key}','{nonce}',unixepoch()+120)")
+    except Exception:
+        print("A capture is already active or the database is unavailable.", file=sys.stderr)
+        return 1
+    print("Waiting for the next request handled by Pages Functions (120 seconds).", file=sys.stderr, flush=True)
+    try:
+        until = time.monotonic() + 120
+        while time.monotonic() < until:
+            rows = query(f"SELECT result FROM request_header_capture WHERE id=1 AND nonce='{nonce}' AND state='done' AND expires_at > unixepoch()")
+            if rows:
+                result = json.loads(rows[0]["result"])
+                aes_key = key.decrypt(base64.b64decode(result["key"]), padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
+                plaintext = AESGCM(aes_key).decrypt(base64.b64decode(result["iv"]), base64.b64decode(result["ciphertext"]), None)
+                print(json.dumps(json.loads(plaintext), indent=2, ensure_ascii=False))
+                return 0
+            time.sleep(1)
+        print("Capture timed out.", file=sys.stderr)
+        return 1
+    finally:
+        query(f"DELETE FROM request_header_capture WHERE id=1 AND nonce='{nonce}'")
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None

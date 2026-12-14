@@ -555,7 +555,10 @@ def test_checksum_mismatch_stops_before_applying_and_restore_recovers(tmp_path: 
     original_digest = _sha256(edited)
     edited.write_text(original + "\n-- edited by the checksum mismatch test\n", encoding="utf-8")
     edited_digest = _sha256(edited)
-    new_migration = migrations / "025_checksum_probe.sql"
+    next_number = max(int(name[:3]) for name in names) + 1
+    probe_name = f"{next_number:03d}_checksum_probe.sql"
+    probe_key = next_number * 1000 + 1
+    new_migration = migrations / probe_name
     new_migration.write_text(
         "CREATE TABLE IF NOT EXISTS checksum_probe_marker (id INTEGER PRIMARY KEY);\n",
         encoding="utf-8",
@@ -573,7 +576,7 @@ def test_checksum_mismatch_stops_before_applying_and_restore_recovers(tmp_path: 
     assert "An applied migration must not be edited. Restore it from Git:" in mismatched.stderr
     assert "git checkout -- ops/migrations/005_retention.sql" in mismatched.stderr
     assert "checksum_probe_marker" not in _tables(database)
-    assert 25001 not in _versions(database)
+    assert probe_key not in _versions(database)
     assert "checksum_probe_marker" not in log.read_text(encoding="utf-8")
     _write_commands_only(log)
 
@@ -584,14 +587,14 @@ def test_checksum_mismatch_stops_before_applying_and_restore_recovers(tmp_path: 
     )
 
     assert recovered.returncode == 0, recovered.stdout + recovered.stderr
-    assert "[d1] apply: 025_checksum_probe.sql key=25001" in recovered.stdout
-    assert "[d1] recorded: 025_checksum_probe.sql key=25001" in recovered.stdout
+    assert f"[d1] apply: {probe_name} key={probe_key}" in recovered.stdout
+    assert f"[d1] recorded: {probe_name} key={probe_key}" in recovered.stdout
     assert "[d1] checksums: recorded 1 sha256 rows" in recovered.stdout
     assert "checksum_probe_marker" in _tables(database)
     assert _query(
         database,
-        "SELECT filename, sha256 FROM migration_checksums WHERE version = 25001",
-    ) == [("025_checksum_probe.sql", _sha256(new_migration))]
+        f"SELECT filename, sha256 FROM migration_checksums WHERE version = {probe_key}",
+    ) == [(probe_name, _sha256(new_migration))]
 
 
 def test_repair_argument_validation_and_offline_dry_run(tmp_path: Path) -> None:

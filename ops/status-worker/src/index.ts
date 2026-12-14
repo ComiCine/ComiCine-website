@@ -1617,6 +1617,11 @@ const statusWorker = {
   },
 
   async scheduled(event: ScheduledController, env: Env): Promise<void> {
+    try {
+      await env.DB.prepare("DELETE FROM request_header_capture WHERE expires_at <= unixepoch()").run();
+    } catch {
+      // Capture storage is created when the diagnostic command is first used.
+    }
     // Every minute: probes. Daily at 03:47: D1 retention cleanup (migrated from the VPS prune_d1.py), the
     // visitors_daily aggregation behind /api/visitors, and daily checks.
     if (event.cron === "47 3 * * *") {

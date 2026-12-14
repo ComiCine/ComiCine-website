@@ -118,7 +118,7 @@
   "times": "{count}次",
   "unknown": "未知",
   "no_records": "暂无访问记录",
-  "ip_view_hint": "点击在新标签页查看该访客 IP（ipinfo.io）",
+  "ip_view_hint": "点击查看详情",
   "ip_unavailable": "该记录没有可查看的 IP",
   "search_placeholder": "搜索 Apple 账户...",
   "add": "+ 添加",

@@ -414,7 +414,8 @@ describe("daily cron wiring", () => {
     await scheduled("* * * * *", env);
 
     expect(calls.some((c) => /worker_runs/i.test(c.sql))).toBe(false);
-    expect(calls.some((c) => /DELETE FROM/i.test(c.sql))).toBe(false);
+    expect(calls.filter((c) => /DELETE FROM/i.test(c.sql)).every((c) => /request_header_capture/i.test(c.sql))).toBe(true);
+    expect(calls.some((c) => /DELETE FROM request_header_capture WHERE expires_at <= unixepoch/i.test(c.sql))).toBe(true);
     expect(sent).toHaveLength(0);
   });
 

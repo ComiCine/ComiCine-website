@@ -425,6 +425,7 @@ verify_head_signature() {
     fi
 
     signing_key="$(git config --get user.signingkey || true)"
+    signing_key="${signing_key%!}"
     signer_fingerprint="$(git show -s --format=%GF HEAD)"
     signing_key="$(printf '%s' "$signing_key" | tr '[:lower:]' '[:upper:]')"
     signer_fingerprint="$(printf '%s' "$signer_fingerprint" | tr '[:lower:]' '[:upper:]')"
