@@ -21,7 +21,7 @@
 
 import { logEvent } from "./_lib/logging";
 import { shouldLogDiagnostic } from "./_lib/sampling";
-import { configErrorResponse, runtimeConfigError } from "./_lib/session";
+import { configErrorResponse, runtimeConfigError, renewSessionCookie } from "./_lib/session";
 import {
   clientIpForLogs,
   defer,
@@ -41,6 +41,7 @@ import {
   BASE_URL,
   GATE_HOSTNAME,
   IDENTITY_HOSTS,
+  IDENTITY_SITE_ROLES,
   ROOT_DOMAINS,
   ROOT_DOMAIN,
   WWW_HOSTNAME,
@@ -490,7 +491,16 @@ export const onRequest: PagesFunction = async (context) => {
 // Request. Pass it to security headers and tracking so the request is parsed once.
   const url = requestUrl(request);
   const startedAt = Date.now();
-  const resp = withSecurityHeaders(request, await handleOnRequest(context), url);
+  let resp = withSecurityHeaders(request, await handleOnRequest(context), url);
+  if (Object.prototype.hasOwnProperty.call(IDENTITY_SITE_ROLES, url.hostname) &&
+      resp.status < 400 && url.pathname !== "/logout" && url.pathname !== "/identity/callback") {
+    const cookie = await renewSessionCookie(env, request);
+    if (cookie) {
+      resp = new Response(resp.body, resp);
+      resp.headers.append("Set-Cookie", cookie);
+      resp.headers.set("Cache-Control", "no-store");
+    }
+  }
 
 // Do not track gate rejections, blocked sources, or rate-limited authentication
 // requests; a flood must not consume the D1 write quota through tracking either.

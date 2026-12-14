@@ -268,7 +268,7 @@ at `comicine.com`. The existing allow policy remains unchanged, so Entra ID stay
 where that policy permits the address. `contact@` and `services@` remain excluded from all
 Access login methods by the existing allow policy. `ops/docs_deploy.sh` reconciles both policies
 and verifies their precedence. The Zero Trust global session and this application's session are
-15 minutes, the shortest supported global session: signing out at an IdP does not revoke an
+30 days, the supported maximum: signing out at an IdP does not revoke an
 already-issued Access token, so provider-only sign-out can leave access active until that token
 expires. Use the ComiCine Logout button or the team-domain Access logout endpoint to end the shared
 Access session immediately; Cloudflare rejects issued tokens within 20–30 seconds.
@@ -812,7 +812,7 @@ reads the same windows from that file (it fails loudly if the two ever disagree)
 | `visitors_v2` | 30 days | `ts` | Visitor detail |
 | `visitor_rollups` | 30 days | `last_ts` | Hourly rollups (HMAC `ip_hash` + Fernet `ip_enc`) |
 | `heartbeats` | 30 days | `ts` | Probe heartbeats, 3 rows per minute |
-| `auth_sessions` | 60 days | `exp` | Must stay **longer** than `session_ttl_seconds` (15 minutes), otherwise live sessions are deleted |
+| `auth_sessions` | 60 days | `exp` | Must stay **longer** than `session_ttl_seconds` (30 days), otherwise live sessions are deleted |
 | `identity_handoffs` | 1 day | `expires_at` | Single-use login codes expire after two minutes; unused records are pruned |
 | `events` | 90 days | `ts` | Audit and operational events |
 | `probe_uptime_daily` | 90 days | `day` | Daily uptime rollups (the status page reads at most 7 days) |

@@ -23,6 +23,7 @@ import { queryAll } from "../_lib/d1";
 import { requireAuth } from "../_lib/session";
 import { CONTRACT } from "../_lib/config";
 import type { Env } from "../_lib/env";
+import { encryptVisitorIp } from "../_lib/visitor-ip";
 
 vi.mock("../_lib/d1", () => ({ queryAll: vi.fn() }));
 vi.mock("../_lib/session", async () => {
@@ -163,6 +164,24 @@ function setIncludeLegacy(value: boolean): boolean {
 }
 
 describe("visitors API", () => {
+  it("returns decrypted IPs only to administrators without caching plaintext", async () => {
+    const testEnv = { VISITOR_IP_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" } as Env;
+    const encrypted = await encryptVisitorIp("203.0.113.7", testEnv);
+    expect(encrypted).toBeTruthy();
+    const { cache, store } = fakeCache();
+    vi.stubGlobal("caches", { default: cache });
+    vi.mocked(queryAll).mockResolvedValueOnce(singleRowStats).mockResolvedValueOnce(singleRowMarkers)
+      .mockResolvedValueOnce([{ ip_hash: "cached01", ip_enc: encrypted }]);
+    const ctx = { ...context(new Request("https://visitor.comicine.com/api/visitors")), env: testEnv };
+    const response = await onRequestGet(ctx as never);
+    expect((await response.json()).markers[0].ip).toBe("203.0.113.7");
+    for (const entry of store.values()) expect(await entry.clone().text()).not.toContain("203.0.113.7");
+    vi.mocked(requireAuth).mockResolvedValue({ role: "viewer" } as never);
+    const viewer = await onRequestGet(ctx as never);
+    const marker = (await viewer.json()).markers[0];
+    expect(marker.ip).toBeNull();
+    expect(marker.ip_hash).toBeUndefined();
+  });
   it("returns aggregates, status counts and markers in two D1 queries", async () => {
     const window = visitorWindow(Date.now());
     vi.mocked(queryAll)

@@ -369,7 +369,7 @@ if not shared_policies:
 
 admin_policy_name = "ComiCine-Admins"
 otp_policy_name = "ComiCine-Block-Cloudflare-OTP"
-access_session_duration = "15m"
+access_session_duration = "720h"
 otp_blocked_emails = {
     "contact@comicine.com",
     "services@comicine.com",
@@ -565,13 +565,13 @@ if any(item.get("name") in legacy_docs_app_names for item in remaining_apps):
 unexpected_apps = [item.get("name", "") for item in remaining_apps if item.get("name") != "ComiCine"]
 if unexpected_apps:
     raise SystemExit(
-        "FATAL: cannot lower the account-wide Access session while other applications exist: "
+        "FATAL: cannot change the account-wide Access session while other applications exist: "
         + ", ".join(unexpected_apps)
     )
 if shared_app.get("session_duration") != access_session_duration:
-    raise SystemExit("FATAL: the shared Access application session must be 15 minutes")
+    raise SystemExit("FATAL: the shared Access application session must be 720 hours")
 if admin_policy.get("session_duration") not in (None, access_session_duration):
-    raise SystemExit("FATAL: the shared admin policy overrides the 15-minute application session")
+    raise SystemExit("FATAL: the shared admin policy overrides the 720-hour application session")
 organization_url = f"{base_url}/accounts/{account_id}/access/organizations"
 organization = call("GET", organization_url)
 if not isinstance(organization, dict) or not organization.get("name") or not organization.get("auth_domain"):
@@ -584,10 +584,10 @@ if organization.get("session_duration") != access_session_duration:
     })
 organization = call("GET", organization_url)
 if organization.get("session_duration") != access_session_duration:
-    raise SystemExit("FATAL: the Cloudflare Access global session must be 15 minutes")
+    raise SystemExit("FATAL: the Cloudflare Access global session must be 720 hours")
 print("[docs] private docs and identity share the existing ComiCine Access application")
 print("[docs] Cloudflare email OTP is blocked for the six configured ComiCine mailboxes")
-print("[docs] ComiCine Access sessions expire after 15 minutes")
+print("[docs] ComiCine Access sessions expire after 720 hours")
 print("[docs] legacy MU5735 URLs return direct 404s without redirects")
 if legacy_apps:
     print(f"[docs] removed {len(legacy_apps)} redundant docs Access application(s)")

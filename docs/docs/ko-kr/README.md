@@ -23,7 +23,7 @@ See ADDITIONAL_TERMS.txt.
 - 최초 로드 후 방문자 상태 칩은 새 `/api/visitors` 요청 없이 로컬에서 필터링합니다. 딥 링크를 위해 API는 여전히 `?status=<3-digit>`을 받습니다.
 - **Apple Account 관리자**(`account.comicine.com/apple`): 드래그 앤 드롭 정렬을 지원하는 Pages Function + D1 CRUD. 비밀번호는 Fernet으로 암호화해 저장하고, 목록에는 마스킹된 비밀번호만 표시하며 임시로 평문을 공개할 수 있습니다
 - **인증 및 역할**: 하나의 `ComiCine` Access 앱이 `identity.comicine.com/login`을 보호합니다. identity 호스트의 Pages Function은 JWT를 검증하고 등록된 원본 호스트에 바인딩된 짧은 수명의 일회용 D1 전달로 사용자 신원을 반환합니다. 원본 사이트 callback이 기본 역할 또는 정확히 일치하는 이메일별 재정의를 적용합니다. `public@comicine.com`은 visitor 집계만 볼 수 있고 account에서는 거부됩니다.
-- **공유 로그인 이동**: 인증되지 않은 브라우저 페이지 요청은 중간 페이지나 스크립트 없이 302로 `identity.comicine.com/login`으로 이동합니다. 이후 Cloudflare Access가 브라우저를 `comicine.cloudflareaccess.com` 로그인으로 보냅니다. API 인증 실패는 JSON 401로 유지됩니다. Access 전체·앱 세션과 Pages 로컬 세션은 모두 최대 15분입니다. IdP에서만 로그아웃하면 이미 발급된 세션을 최대 15분 더 사용할 수 있습니다. 로컬 세션을 즉시 폐기하고 Access에서도 로그아웃하려면 ComiCine 로그아웃 버튼을 사용하세요.
+- **공유 로그인 이동**: 인증되지 않은 브라우저 페이지 요청은 중간 페이지나 스크립트 없이 302로 `identity.comicine.com/login`으로 이동합니다. 이후 Cloudflare Access가 브라우저를 `comicine.cloudflareaccess.com` 로그인으로 보냅니다. API 인증 실패는 JSON 401로 유지됩니다. Access 전체·앱 세션은 30일이며 Pages 세션은 사용할 때 갱신됩니다. IdP에서만 로그아웃해도 기존 세션은 폐기되지 않습니다. 로컬 세션을 즉시 폐기하고 Access에서도 로그아웃하려면 ComiCine 로그아웃 버튼을 사용하세요.
 - **모니터링**: `comicine-status` Worker가 매분 HTTP/D1 대상을 프로브(probe)하고, 프로브가 다운된 동안에는 10초마다 다시 확인하며 결과를 D1에 저장합니다. 알림은 webhook으로 나가고 Email binding이 대체 수단입니다
 - **상태 페이지**(`status.comicine.com`): 같은 Worker가 D1에서 서버 렌더링하며, 4개 언어와 명시적 `?lang=` 재정의를 지원하고, 프로브 오류 코드에 대한 4개 언어 대조표와 브랜드가 적용된 404/503 장애 페이지를 제공합니다. 일별 가동률은 `probe_uptime_daily` 롤업(rollup)에서 가져옵니다
 - **자동 IP 차단**:
@@ -340,7 +340,7 @@ bash ops/docs_deploy.sh --dev          # local VitePress dev server
 - 세션 쿠키는 `__Host-comicine_session`(계약 키 `session_cookie`)이며 호스트 전용입니다.
   `Secure` + `HttpOnly` + `SameSite=Lax` + `Path=/`를 설정하고 `Domain`은 두지 않아 하위 도메인이
   덮어쓸 수 없습니다. 이전 이름 `comicine_session`은 인증에 사용하지 않으며 `/logout`에서 계속
-  삭제합니다. 로컬 세션은 Access 인증 시점부터 최대 15분이며 무작위 `sid`를 D1 `auth_sessions`에
+  삭제합니다. 로컬 세션은 사용할 때 갱신되며 30일 동안 사용하지 않으면 만료되고 무작위 `sid`를 D1 `auth_sessions`에
   기록합니다. `requireAuth`는 만료되거나 폐기된 세션을 거부합니다. 런타임 HMAC 키가 없거나 테이블을
   사용할 수 없으면 503으로 fail closed 합니다.
 - 게이트도 fail closed입니다: `TURNSTILE_SECRET`, `GATE_HMAC_KEY`,
@@ -349,7 +349,7 @@ bash ops/docs_deploy.sh --dev          # local VitePress dev server
 - `__gate` 쿠키는 `<issued-at>.<expires-at>.<HMAC-SHA256 hex>`(TTL 1시간, `HttpOnly`,
   해당 요청의 현재 또는 레거시 루트 도메인에 공유)이며 전적으로 엣지에서 발급하고 검증합니다.
 - 인증되지 않은 브라우저가 보호 페이지를 열면 원본 사이트가 짧은 state 쿠키를 설정하면서 302로 `identity.comicine.com/login`으로 이동합니다(중간 페이지나 외부 스크립트 없음). Cloudflare Access가 브라우저를 `comicine.cloudflareaccess.com` 로그인으로 보냅니다. API 인증 실패는 JSON 401로 유지됩니다. identity 호스트의 Pages Function이 `Cf-Access-Jwt-Assertion`(RS256, JWKS 1시간 캐시)을 검증하고 원본 호스트와 state에 바인딩된 해시 일회용 D1 코드를 만듭니다. 원본 사이트 callback이 서버 간 요청으로 코드를 소비하고 `identity_sites`의 기본 역할 또는 `identity_user_site_roles`의 정확한 이메일 규칙을 적용합니다. 전달 데이터에는 역할이 포함되지 않습니다. `public@comicine.com`은 visitor 집계만 볼 수 있고 account에서는 거부됩니다. viewer 응답에는 IP 해시가 없으며 IP 복호화와 Ray 조회는 admin 전용입니다.
-- Cloudflare Zero Trust 전체·공유 앱 세션과 Pages 로컬 세션은 모두 최대 15분입니다. IdP에서만 로그아웃해도 이미 발급된 토큰이나 D1 로컬 세션은 폐기되지 않아 최대 15분 동안 접근이 이어질 수 있습니다. ComiCine 로그아웃 버튼을 사용하면 로컬 세션을 폐기하고 공유 Access 세션도 종료합니다. Cloudflare는 기존 Access 토큰을 20~30초 안에 거부합니다.
+- Cloudflare Zero Trust 전체·공유 앱 세션은 30일입니다. Pages 세션은 사용할 때 갱신되며 30일 동안 사용하지 않으면 만료됩니다. IdP에서만 로그아웃해도 기존 토큰이나 D1 세션은 폐기되지 않습니다. ComiCine 로그아웃 버튼을 사용하면 로컬 세션을 폐기하고 공유 Access 세션도 종료합니다. Cloudflare는 기존 Access 토큰을 20~30초 안에 거부합니다.
 - 키와 암호문은 분리해 보관하며 저장소에 절대 커밋하지 않습니다
 - 차단 계층: 애플리케이션 계층의 D1 차단 목록이 엣지에서 403을 반환하고,
   `ops/sync-worker`가 활성 행을 Cloudflare IP List `comicine_blocklist`에 맞춰 둡니다

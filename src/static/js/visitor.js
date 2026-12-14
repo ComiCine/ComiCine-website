@@ -247,11 +247,11 @@ function renderList(markers) {
                   (m.city ? '<div class="loc-city">' + esc(m.city) + '</div>' : '');
       }
     } else {
-      locHtml = '<div class="loc">' + esc(markerId || t('unknown')) + '</div>';
+      locHtml = '<div class="loc">' + esc(t('unknown')) + '</div>';
     }
 
     const lines = [];
-    if (markerId) lines.push('ID: ' + esc(markerId));
+    if (canRevealIp) lines.push('IP: ' + esc(m.ip || t('unknown')));
     if (m.isp) lines.push('ISP: ' + esc(m.isp));
     if (m.asn) lines.push('AS: ' + esc(m.asn));
     const badges = Object.keys(m.statuses || {})

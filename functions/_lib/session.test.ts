@@ -23,6 +23,7 @@ import {
   createAuthSession,
   createSessionCookie,
   readSession,
+  renewSessionCookie,
   requireAdminSession,
   requireAuth,
   requireRecentAdminSession,
@@ -106,7 +107,7 @@ describe("session cookie", () => {
     expect(await readSession(env, legacy)).toBeNull();
   });
 
-  it("rejects a previously issued 30-day token after the 15-minute auth limit", async () => {
+  it("accepts an unexpired 30-day token when authentication is older than 15 minutes", async () => {
     const now = Math.floor(Date.now() / 1000);
     const payload = {
       ...sessionData(),
@@ -115,7 +116,7 @@ describe("session cookie", () => {
     };
     const encoded = toB64Url(new TextEncoder().encode(JSON.stringify(payload)));
     const token = `${encoded}.${await hmacSha256Hex(env.SESSION_HMAC_KEY!, JSON.stringify(payload))}`;
-    expect(await readSession(env, `__Host-comicine_session=${token}`)).toBeNull();
+    expect((await readSession(env, `__Host-comicine_session=${token}`))?.sid).toBe("sid-1");
   });
 
   it("clears both session cookie names without Domain", () => {
@@ -153,6 +154,30 @@ describe("session cookie", () => {
 
   it("rejects a cookie with malformed percent encoding", async () => {
     await expect(readSession(env, "__Host-comicine_session=%" as string)).resolves.toBeNull();
+  });
+});
+
+describe("rolling sessions", () => {
+  it("renews an active session near expiry without changing authentication time", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const data = { ...sessionData(), authAt: now - 90 * 86400, exp: now + 60 };
+    const payload = JSON.stringify(data);
+    const token = `${toB64Url(new TextEncoder().encode(payload))}.${await hmacSha256Hex(env.SESSION_HMAC_KEY!, payload)}`;
+    vi.mocked(queryAll).mockResolvedValue([{ sid: data.sid, sub: data.sub, role: data.role, exp: now + 60, revoked_at: null }]);
+    const result = await renewSessionCookie(env, requestWith(`__Host-comicine_session=${token}`));
+    expect(result).not.toBeNull();
+    expect((await readSession(env, result))?.authAt).toBe(data.authAt);
+    expect(vi.mocked(execute).mock.calls[0][1]).toContain("revoked_at IS NULL");
+  });
+
+  it("does not renew a revoked session", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const data = { ...sessionData(), exp: now + 60 };
+    const payload = JSON.stringify(data);
+    const token = `${toB64Url(new TextEncoder().encode(payload))}.${await hmacSha256Hex(env.SESSION_HMAC_KEY!, payload)}`;
+    vi.mocked(queryAll).mockResolvedValue([{ sid: data.sid, sub: data.sub, role: data.role, exp: now + 60, revoked_at: now }]);
+    expect(await renewSessionCookie(env, requestWith(`__Host-comicine_session=${token}`))).toBeNull();
+    expect(execute).not.toHaveBeenCalled();
   });
 });
 

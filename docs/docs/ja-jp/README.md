@@ -23,7 +23,7 @@ See ADDITIONAL_TERMS.txt.
 - 初回読み込み後は、訪問者ステータスのチップが新たな `/api/visitors` リクエストなしにローカルで絞り込まれます。API はディープリンク用に `?status=<3-digit>` も引き続き受け付けます。
 - **Apple Account マネージャー**（`account.comicine.com/apple`）：Pages Function + D1 による CRUD で、ドラッグ＆ドロップによる並べ替えに対応。パスワードは Fernet で暗号化して保存し、一覧にはマスクされたパスワードのみを表示、一時的な平文表示も可能
 - **認証とロール**：単一の `ComiCine` Access アプリが `identity.comicine.com/login` を保護します。identity ホストの Pages Function は JWT を検証し、登録済み送信元ホストに結び付いた短時間・1 回限りの D1 ハンドオフで本人情報を返します。送信元サイトが既定ロールまたはメール完全一致の上書きを適用します。`public@comicine.com` は visitor の集計だけを閲覧でき、account では拒否されます。
-- **共有ログイン遷移**：未認証のブラウザーが保護ページを開くと、中間ページや外部スクリプトを挟まず 302 で `identity.comicine.com/login` へ遷移します。その後 Cloudflare Access が `comicine.cloudflareaccess.com` 経由でログインさせます。API の認証失敗は JSON 401 のままです。Access の全体・アプリセッションと Pages のローカルセッションは、いずれも最長 15 分です。IdP だけでログアウトした場合、発行済みセッションは最長 15 分利用できます。即時にローカルセッションを失効させて Access からログアウトするには、ComiCine のログアウトボタンを使ってください。
+- **共有ログイン遷移**：未認証のブラウザーが保護ページを開くと、中間ページや外部スクリプトを挟まず 302 で `identity.comicine.com/login` へ遷移します。その後 Cloudflare Access が `comicine.cloudflareaccess.com` 経由でログインさせます。API の認証失敗は JSON 401 のままです。Access の全体・アプリセッションは 30 日間で、Pages セッションは使用時に更新されます。IdP だけでログアウトしても発行済みセッションは失効しません。即時にローカルセッションを失効させて Access からログアウトするには、ComiCine のログアウトボタンを使ってください。
 - **監視（monitoring）**：`comicine-status` Worker が HTTP/D1 のターゲットを毎分プローブ（probe）し、プローブがダウンしている間は 10 秒ごとに再確認して、結果を D1 に保存します。アラートは webhook（フォールバックとして Email binding）で送信されます
 - **ステータスページ**（`status.comicine.com`）：同じ Worker が D1 からサーバーサイドレンダリングし、4 言語と明示的な `?lang=` 上書きに対応、プローブのエラーコードは 4 言語の対応表を持ち、ブランド化された 404/503 の故障ページも表示します。日ごとの稼働率は `probe_uptime_daily` ロールアップから取得します
 - **自動 IP ブロック**：
@@ -340,7 +340,7 @@ bash ops/docs_deploy.sh --dev          # local VitePress dev server
 - セッション cookie は `__Host-comicine_session`（契約上の `session_cookie`）で、ホスト限定です。
   `Secure` + `HttpOnly` + `SameSite=Lax` + `Path=/` を設定し、`Domain` は付けません。`__Host-`
   プレフィックスによりサブドメインは cookie を上書きできません。旧名 `comicine_session` は認証に
-  使用せず、`/logout` では引き続き削除します。ローカルセッションは Access 認証から最長 15 分で、
+  使用せず、`/logout` では引き続き削除します。ローカルセッションは使用時に更新され、30 日間使用しないと期限切れになり、
   ランダムな `sid` を D1 `auth_sessions` に記録します。`requireAuth` は期限切れ・失効済みの
   セッションを拒否します。実行時に HMAC 鍵がない場合やテーブルが利用できない場合は 503 で
   フェイルクローズします。
@@ -350,7 +350,7 @@ bash ops/docs_deploy.sh --dev          # local VitePress dev server
 - `__gate` cookie は `<issued-at>.<expires-at>.<HMAC-SHA256 hex>` です（TTL 1 時間、`HttpOnly`、
   そのリクエストの現在または旧ルートドメインで共有）。発行と検証はすべてエッジで行います。
 - 未認証で保護ページを開くと、送信元サイトは短時間有効な state cookie を設定しつつ 302 で `identity.comicine.com/login` へ遷移します（中間ページや外部スクリプトはありません）。Cloudflare Access が `comicine.cloudflareaccess.com` 経由でログインさせます。API の認証失敗は JSON 401 のままです。identity ホストの Pages Function は `Cf-Access-Jwt-Assertion`（RS256、JWKS は 1 時間キャッシュ）を検証し、送信元ホストと state に結び付いたハッシュ化済みの 1 回限りの D1 ハンドオフを保存します。送信元サイトの callback がそれをサーバー間で交換し、`identity_sites` の既定ロールまたは `identity_user_site_roles` のメール完全一致ルールを適用します。handoff にロールは含まれません。`public@comicine.com` は visitor の集計表示だけを利用でき、account では拒否されます。viewer の応答には IP ハッシュがなく、IP の復号と Ray の照会は admin に限定されます。
-- Cloudflare Zero Trust の全体・共有アプリセッションと Pages のローカルセッションは、いずれも最長 15 分です。IdP だけでログアウトしても、発行済みトークンや D1 のローカルセッションは失効せず、最長 15 分アクセスが続く場合があります。ComiCine のログアウトボタンを使うとローカルセッションを失効させ、共有 Access セッションも終了できます。Cloudflare は発行済み Access トークンを 20〜30 秒以内に拒否します。
+- Cloudflare Zero Trust の全体・共有アプリセッションは 30 日間です。Pages セッションは使用時に更新され、30 日間使用しないと期限切れになります。IdP だけでログアウトしても発行済みトークンや D1 セッションは失効しません。ComiCine のログアウトボタンを使うとローカルセッションを失効させ、共有 Access セッションも終了できます。Cloudflare は発行済み Access トークンを 20〜30 秒以内に拒否します。
 - 鍵と暗号文は別々に保管し、リポジトリには決してコミットしません
 - ブロックの層：アプリ層の D1 ブロックリストがエッジで 403 を返し、`ops/sync-worker` が
   有効な行を Cloudflare IP List `comicine_blocklist` に追随させます（WAF ルールが使う想定ですが、

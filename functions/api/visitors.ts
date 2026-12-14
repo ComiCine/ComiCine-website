@@ -11,8 +11,7 @@
  * GET /api/visitors
  *
  * Requires an authenticated session and reads aggregate data from D1. Read-only sessions receive
- * aggregate markers without ip_hash; admin sessions may use the single-record endpoint
- * `GET /api/visitors/<ip_hash>/ip` to view a visitor's real IP; it decrypts only after the row is clicked.
+ * aggregate markers without IP identifiers; admin sessions receive recoverable IP addresses.
  * The frontend filters statuses locally, so the main frontend calls this endpoint without a status parameter.
  * `?status=<3-digit number>` remains available for deep links and external callers.
  *
@@ -32,6 +31,8 @@ import { CONTRACT } from "../_lib/config";
 import { queryAll } from "../_lib/d1";
 import { authUnavailableResponse, requireAuth } from "../_lib/session";
 import type { Env } from "../_lib/env";
+import { decryptVisitorIp, visitorIpKey } from "../_lib/visitor-ip";
+import { logEvent } from "../_lib/logging";
 
 const DAY_SECONDS = 24 * 60 * 60;
 const VISITOR_WINDOW_DAYS = 30;
@@ -108,7 +109,7 @@ interface MarkersPayload {
 }
 
 interface VisitorMarker {
-  ip: null;
+  ip: string | null;
   ip_hash: string;
   country: string;
   city: string;
@@ -569,9 +570,31 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     });
   }
 
-  const responseMarkers = canRevealIp
-    ? markers.markers
-    : markers.markers.map((marker) => ({ ...marker, ip_hash: undefined }));
+  let responseMarkers = markers.markers.map((marker) => ({ ...marker, ip_hash: canRevealIp ? marker.ip_hash : undefined }));
+  if (canRevealIp && visitorIpKey(context.env) && markers.markers.length) {
+    // Each lookup uses the (ip_hash, last_ts) index and reads the newest available ciphertext.
+    // Only encrypted markers are cached; plaintext exists solely in this authenticated response.
+    const rows = await queryAll<{ ip_hash: string; ip_enc: string | null }>(
+      context.env.DB,
+      `SELECT value AS ip_hash, (SELECT ip_enc FROM visitor_rollups
+        WHERE ip_hash = value AND ip_enc != '' ORDER BY last_ts DESC LIMIT 1) AS ip_enc
+       FROM json_each(?)`,
+      JSON.stringify(markers.markers.map((marker) => marker.ip_hash)),
+    );
+    const ips = new Map(await Promise.all((rows ?? []).map(async (row) => [
+      row.ip_hash, row.ip_enc ? await decryptVisitorIp(row.ip_enc, context.env) : null,
+    ] as const)));
+    responseMarkers = responseMarkers.map((marker) => ({ ...marker, ip: ips.get(marker.ip_hash ?? "") ?? null }));
+    const revealed = responseMarkers.filter((marker) => marker.ip).length;
+    if (revealed) {
+      const audit = logEvent(context.env, "audit_event", context.request, {
+        outcome: "visitor_ip_list_revealed", status: 200, actorSub: session.sub,
+        message: `visitor_ip_list_revealed count=${revealed}`,
+      });
+      if (typeof context.waitUntil === "function") context.waitUntil(audit);
+      else await audit;
+    }
+  }
 
   return Response.json(
     {

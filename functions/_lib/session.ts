@@ -139,7 +139,7 @@ function sessionExpiry(authAt: number, now: number): number {
   if (!Number.isSafeInteger(authAt) || authAt < 0 || authAt > now) {
     throw new Error("invalid_session_auth_time");
   }
-  const exp = Math.min(now + SESSION_TTL_SECONDS, authAt + SESSION_TTL_SECONDS);
+  const exp = now + SESSION_TTL_SECONDS;
   if (exp <= now) throw new Error("session_auth_expired");
   return exp;
 }
@@ -178,7 +178,7 @@ export async function readSession(
     data.user.name.length > MAX_SESSION_FIELD_LENGTH ||
     !["admin", "viewer"].includes(data.role) ||
     !Number.isSafeInteger(data.authAt) || data.authAt < 0 || data.authAt > now ||
-    data.exp > data.authAt + SESSION_TTL_SECONDS
+    data.exp > now + SESSION_TTL_SECONDS
   ) {
     return null;
   }
@@ -230,6 +230,26 @@ export async function requireAuth(env: Env, request: Request): Promise<SessionDa
     throw new AuthSessionUnavailableError(
       error instanceof Error ? error.message : "auth_sessions_unavailable",
     );
+  }
+}
+
+/** Renew an active session near expiry without changing its original authentication time. */
+export async function renewSessionCookie(env: Env, request: Request): Promise<string | null> {
+  const now = Math.floor(Date.now() / 1000);
+  const signed = await verifyPayload<SignedSession>(
+    env.SESSION_HMAC_KEY ?? "", getCookie(SESSION_COOKIE, request.headers.get("Cookie")),
+  );
+  if (!signed || typeof signed.exp !== "number" || signed.exp > now + 7 * 86400) return null;
+  try {
+    const session = await requireAuth(env, request);
+    if (!session || !env.DB) return null;
+    const updated = await execute(env.DB,
+      `UPDATE ${AUTH_SESSION_TABLE} SET exp = ? WHERE sid = ? AND sub = ? AND revoked_at IS NULL AND exp > ?`,
+      now + SESSION_TTL_SECONDS, session.sid, session.sub, now,
+    );
+    return updated ? await createSessionCookie(env, signed) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -363,7 +383,7 @@ export const REAUTH_REQUIRED_MESSAGE = "Re-authentication required";
  * Step-up authorization: require **recent authentication** in addition to `requireAdminSession`.
  *
  * Only Cloudflare Access can issue `authAt` (`functions/login.ts`), while the
- * local session has a fixed 15-minute maximum age. Revealing a plaintext password is highly
+ * local session can renew during use. Revealing a plaintext password is highly
  * sensitive; a login from 30 days ago is not enough. Require
  * `now - session.authAt <= maxAgeSeconds` (600 seconds by default; see
  * `reveal_max_auth_age_seconds`). On expiry, return 401 with
