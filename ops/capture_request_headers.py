@@ -4,7 +4,7 @@
 # Copyright (C) 2026-Present ComiCine
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Capture one subsequent Pages Functions request using an ephemeral encryption key."""
+"""Capture requests from the first external IP for 120 seconds."""
 
 from __future__ import annotations
 
@@ -51,25 +51,47 @@ def main() -> int:
     query("CREATE TABLE IF NOT EXISTS request_header_capture (id INTEGER PRIMARY KEY, state TEXT NOT NULL, public_key TEXT NOT NULL, nonce TEXT NOT NULL, expires_at INTEGER NOT NULL, result TEXT)")
     query("DELETE FROM request_header_capture WHERE expires_at <= unixepoch()")
     try:
-        query(f"INSERT OR IGNORE INTO request_header_capture (id,state,public_key,nonce,expires_at) VALUES (1,'armed','{public_key}','{nonce}',unixepoch()+120)")
+        query(f"INSERT OR IGNORE INTO request_header_capture (id,state,public_key,nonce,expires_at) VALUES (1,'stream_armed','{public_key}','{nonce}',unixepoch()+120)")
         if not query(f"SELECT nonce FROM request_header_capture WHERE id=1 AND nonce='{nonce}' AND expires_at > unixepoch()"):
             print("A capture is already active.", file=sys.stderr)
             return 1
-        print("Waiting for the next request handled by Pages Functions (120 seconds).", file=sys.stderr, flush=True)
-        until = time.monotonic() + 120
-        while time.monotonic() < until:
-            rows = query(f"SELECT result FROM request_header_capture WHERE id=1 AND nonce='{nonce}' AND state='done' AND expires_at > unixepoch()")
-            if rows:
-                result = json.loads(rows[0]["result"])
+        print("Waiting for the next external request handled by Pages Functions (120 seconds).", file=sys.stderr, flush=True)
+        wait_until = time.monotonic() + 120
+        cursor = 0
+        active = False
+        total = 0
+        while True:
+            rows = query(f"SELECT state, capture_count, capture_until, unixepoch() AS now FROM request_header_capture WHERE id=1 AND nonce='{nonce}'")
+            if not rows:
+                print("Capture expired.", file=sys.stderr)
+                return 1
+            state = rows[0]
+            if state["state"] == "stream_active" and not active:
+                active = True
+                print("Capturing this IP for 120 seconds.", file=sys.stderr, flush=True)
+            items = query(f"SELECT id, result FROM request_header_capture_items WHERE nonce='{nonce}' AND id>{cursor} ORDER BY id LIMIT 20")
+            for item in items:
+                result = json.loads(item["result"])
                 aes_key = key.decrypt(base64.b64decode(result["key"]), padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
                 plaintext = AESGCM(aes_key).decrypt(base64.b64decode(result["iv"]), base64.b64decode(result["ciphertext"]), None)
-                print(json.dumps(json.loads(plaintext), indent=2, ensure_ascii=False))
+                print(json.dumps(json.loads(plaintext), ensure_ascii=False), flush=True)
+                cursor = item["id"]
+                total += 1
+            if active and state["now"] >= state["capture_until"] + 5 and len(items) < 20:
+                if state["capture_count"] > 500:
+                    print("Capture limit reached: only the first 500 requests were recorded.", file=sys.stderr)
+                expected = min(state["capture_count"], 500)
+                if total < expected:
+                    print(f"Capture incomplete: {expected - total} claimed requests could not be retrieved.", file=sys.stderr)
+                print(f"Capture complete: {total} requests.", file=sys.stderr)
                 return 0
+            if not active and time.monotonic() >= wait_until:
+                print("Capture timed out.", file=sys.stderr)
+                return 1
             time.sleep(1)
-        print("Capture timed out.", file=sys.stderr)
-        return 1
     finally:
         try:
+            query(f"DELETE FROM request_header_capture_items WHERE nonce='{nonce}'")
             query(f"DELETE FROM request_header_capture WHERE id=1 AND nonce='{nonce}'")
         except Exception:
             print("Could not remove capture; it will expire and be cleaned up automatically.", file=sys.stderr)

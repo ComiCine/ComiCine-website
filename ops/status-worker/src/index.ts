@@ -1618,6 +1618,7 @@ const statusWorker = {
 
   async scheduled(event: ScheduledController, env: Env): Promise<void> {
     try {
+      await env.DB.prepare("DELETE FROM request_header_capture_items WHERE expires_at <= unixepoch()").run();
       await env.DB.prepare("DELETE FROM request_header_capture WHERE expires_at <= unixepoch()").run();
     } catch {
       // Capture storage is created when the diagnostic command is first used.
