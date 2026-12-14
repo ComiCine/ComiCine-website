@@ -60,16 +60,33 @@ def main() -> int:
         cursor = 0
         active = False
         total = 0
+        retry_until = wait_until + 180
+        retry_reported = False
+        page_size = 5
         while True:
-            rows = query(f"SELECT state, capture_count, capture_until, unixepoch() AS now FROM request_header_capture WHERE id=1 AND nonce='{nonce}'")
+            try:
+                rows = query(f"SELECT state, capture_count, capture_until, unixepoch() AS now FROM request_header_capture WHERE id=1 AND nonce='{nonce}'")
+                items = query(f"SELECT id, result FROM request_header_capture_items WHERE nonce='{nonce}' AND id>{cursor} ORDER BY id LIMIT {page_size}")
+            except Exception as exc:
+                if not (isinstance(exc, http.client.IncompleteRead) or d1_client.is_transient_cloudflare_error(exc)):
+                    raise
+                page_size = 1
+                if time.monotonic() >= retry_until:
+                    print("Capture incomplete: connection did not recover before the capture expired.", file=sys.stderr)
+                    return 1
+                if not retry_reported:
+                    print("Connection interrupted; retrying capture.", file=sys.stderr, flush=True)
+                    retry_reported = True
+                time.sleep(2)
+                continue
+            retry_reported = False
             if not rows:
-                print("Capture expired.", file=sys.stderr)
+                print("Capture incomplete: capture expired before all results could be retrieved.", file=sys.stderr)
                 return 1
             state = rows[0]
             if state["state"] == "stream_active" and not active:
                 active = True
                 print("Capturing this IP for 120 seconds.", file=sys.stderr, flush=True)
-            items = query(f"SELECT id, result FROM request_header_capture_items WHERE nonce='{nonce}' AND id>{cursor} ORDER BY id LIMIT 20")
             for item in items:
                 result = json.loads(item["result"])
                 aes_key = key.decrypt(base64.b64decode(result["key"]), padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
@@ -77,18 +94,22 @@ def main() -> int:
                 print(json.dumps(json.loads(plaintext), ensure_ascii=False), flush=True)
                 cursor = item["id"]
                 total += 1
-            if active and state["now"] >= state["capture_until"] + 5 and len(items) < 20:
+            if active and state["now"] >= state["capture_until"] + 5 and not items:
                 if state["capture_count"] > 500:
                     print("Capture limit reached: only the first 500 requests were recorded.", file=sys.stderr)
                 expected = min(state["capture_count"], 500)
                 if total < expected:
                     print(f"Capture incomplete: {expected - total} claimed requests could not be retrieved.", file=sys.stderr)
+                if total < expected or state["capture_count"] > 500:
+                    print(f"Capture incomplete: {total} requests retrieved.", file=sys.stderr)
+                    return 1
                 print(f"Capture complete: {total} requests.", file=sys.stderr)
                 return 0
             if not active and time.monotonic() >= wait_until:
                 print("Capture timed out.", file=sys.stderr)
                 return 1
-            time.sleep(1)
+            if not items:
+                time.sleep(1)
     finally:
         try:
             query(f"DELETE FROM request_header_capture_items WHERE nonce='{nonce}'")

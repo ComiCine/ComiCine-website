@@ -40,7 +40,7 @@ def test_command_decrypts_response_and_removes_capture(monkeypatch, capsys):
         if sql.startswith("SELECT state"):
             return [{"state": "stream_active", "capture_count": 1, "capture_until": 100, "now": 105}]
         if sql.startswith("SELECT id, result"):
-            return [{"id": 1, "result": state["result"]}]
+            return [{"id": 1, "result": state["result"]}] if "id>0 " in sql else []
         return []
 
     monkeypatch.setattr(capture.d1_client, "d1_query", query)
@@ -66,6 +66,45 @@ def test_capture_retries_incomplete_insert_and_confirms_ownership(monkeypatch, c
     assert sum(s.startswith("INSERT OR IGNORE") for s in calls) == 2
     assert calls[-1].startswith("DELETE FROM request_header_capture WHERE id=1 AND nonce=")
     assert "already active" in capsys.readouterr().err
+
+
+def test_capture_recovers_after_repeated_incomplete_reads(monkeypatch, capsys):
+    attempts = 0
+    page_sizes = []
+
+    def query(_cfg, sql):
+        nonlocal attempts
+        if sql.startswith("SELECT nonce"):
+            return [{"nonce": "owned"}]
+        if sql.startswith("SELECT state"):
+            return [{"state": "stream_active", "capture_count": 0, "capture_until": 100, "now": 105}]
+        if sql.startswith("SELECT id, result"):
+            attempts += 1
+            page_sizes.append(sql.rsplit(" ", 1)[-1])
+            if attempts <= 5:
+                raise http.client.IncompleteRead(b"", 100)
+        return []
+
+    monkeypatch.setattr(capture.d1_client, "d1_query", query)
+    monkeypatch.setattr(capture.time, "sleep", lambda _: None)
+    assert capture.main() == 0
+    assert attempts == 6
+    assert page_sizes[:4] == ["5"] * 4
+    assert page_sizes[4:] == ["1"] * 2
+    assert "Connection interrupted; retrying capture." in capsys.readouterr().err
+
+
+def test_capture_returns_failure_when_records_missing(monkeypatch, capsys):
+    def query(_cfg, sql):
+        if sql.startswith("SELECT nonce"):
+            return [{"nonce": "owned"}]
+        if sql.startswith("SELECT state"):
+            return [{"state": "stream_active", "capture_count": 2, "capture_until": 100, "now": 105}]
+        return []
+
+    monkeypatch.setattr(capture.d1_client, "d1_query", query)
+    assert capture.main() == 1
+    assert "Capture incomplete" in capsys.readouterr().err
 
 
 def test_claim_only_succeeds_once_with_sqlite():
