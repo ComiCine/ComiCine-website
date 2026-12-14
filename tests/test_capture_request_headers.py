@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import base64
+import http.client
 import json
 import re
 
@@ -34,12 +35,33 @@ def test_command_decrypts_response_and_removes_capture(monkeypatch, capsys):
                 "ciphertext": base64.b64encode(AESGCM(aes_key).encrypt(iv, b'{"headers":{"cookie":"secret"}}', None)).decode(),
             }
             state["result"] = json.dumps(result)
+        if sql.startswith("SELECT nonce"):
+            return [{"nonce": "owned"}]
         return [{"result": state["result"]}] if sql.startswith("SELECT result") else []
 
     monkeypatch.setattr(capture.d1_client, "d1_query", query)
     assert capture.main() == 0
     assert json.loads(capsys.readouterr().out)["headers"]["cookie"] == "secret"
     assert calls[-1].startswith("DELETE FROM request_header_capture WHERE id=1 AND nonce=")
+
+
+def test_capture_retries_incomplete_insert_and_confirms_ownership(monkeypatch, capsys):
+    calls = []
+
+    def query(_cfg, sql):
+        calls.append(sql)
+        if sql.startswith("INSERT") and sum(s.startswith("INSERT") for s in calls) == 1:
+            raise http.client.IncompleteRead(b"", 10)
+        if sql.startswith("SELECT nonce"):
+            return []
+        return []
+
+    monkeypatch.setattr(capture.d1_client, "d1_query", query)
+    monkeypatch.setattr(capture.time, "sleep", lambda _: None)
+    assert capture.main() == 1
+    assert sum(s.startswith("INSERT OR IGNORE") for s in calls) == 2
+    assert calls[-1].startswith("DELETE FROM request_header_capture WHERE id=1 AND nonce=")
+    assert "already active" in capsys.readouterr().err
 
 
 def test_claim_only_succeeds_once_with_sqlite():

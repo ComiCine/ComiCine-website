@@ -9,12 +9,15 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import json
+import os
 import secrets
 import sys
 import time
 from pathlib import Path
 
+import certifi
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -29,23 +32,30 @@ def b64num(n: int) -> str:
 
 
 def main() -> int:
+    os.environ.setdefault("SSL_CERT_FILE", certifi.where())
     cfg = d1_client.cloudflare_config(d1_client.load_env(ROOT / "secrets/webauthn.env"))
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     nums = key.public_key().public_numbers()
     public_key = json.dumps({"kty": "RSA", "n": b64num(nums.n), "e": b64num(nums.e), "alg": "RSA-OAEP-256", "ext": True}, separators=(",", ":"))
     nonce = secrets.token_hex(16)
     def query(sql: str) -> list[dict]:
-        return d1_client.d1_query(cfg, sql)
+        for attempt in range(4):
+            try:
+                return d1_client.d1_query(cfg, sql)
+            except Exception as exc:
+                if attempt == 3 or not (isinstance(exc, http.client.IncompleteRead) or d1_client.is_transient_cloudflare_error(exc)):
+                    raise
+                time.sleep(0.5 * (attempt + 1))
+        raise RuntimeError("D1 query failed")
 
     query("CREATE TABLE IF NOT EXISTS request_header_capture (id INTEGER PRIMARY KEY, state TEXT NOT NULL, public_key TEXT NOT NULL, nonce TEXT NOT NULL, expires_at INTEGER NOT NULL, result TEXT)")
     query("DELETE FROM request_header_capture WHERE expires_at <= unixepoch()")
     try:
-        query(f"INSERT INTO request_header_capture (id,state,public_key,nonce,expires_at) VALUES (1,'armed','{public_key}','{nonce}',unixepoch()+120)")
-    except Exception:
-        print("A capture is already active or the database is unavailable.", file=sys.stderr)
-        return 1
-    print("Waiting for the next request handled by Pages Functions (120 seconds).", file=sys.stderr, flush=True)
-    try:
+        query(f"INSERT OR IGNORE INTO request_header_capture (id,state,public_key,nonce,expires_at) VALUES (1,'armed','{public_key}','{nonce}',unixepoch()+120)")
+        if not query(f"SELECT nonce FROM request_header_capture WHERE id=1 AND nonce='{nonce}' AND expires_at > unixepoch()"):
+            print("A capture is already active.", file=sys.stderr)
+            return 1
+        print("Waiting for the next request handled by Pages Functions (120 seconds).", file=sys.stderr, flush=True)
         until = time.monotonic() + 120
         while time.monotonic() < until:
             rows = query(f"SELECT result FROM request_header_capture WHERE id=1 AND nonce='{nonce}' AND state='done' AND expires_at > unixepoch()")
@@ -59,7 +69,10 @@ def main() -> int:
         print("Capture timed out.", file=sys.stderr)
         return 1
     finally:
-        query(f"DELETE FROM request_header_capture WHERE id=1 AND nonce='{nonce}'")
+        try:
+            query(f"DELETE FROM request_header_capture WHERE id=1 AND nonce='{nonce}'")
+        except Exception:
+            print("Could not remove capture; it will expire and be cleaned up automatically.", file=sys.stderr)
 
 
 if __name__ == "__main__":
