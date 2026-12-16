@@ -9,8 +9,8 @@
 
 # ComiCine - back up portfolio originals to the private Cloudflare R2 bucket.
 #
-# After A2 the full-size portfolio originals (src/static/portfolio/*) are no longer
-# published with Pages: they live only on this machine and in the private R2 bucket
+# The full-size portfolio originals (src/static/portfolio/*) live on this machine
+# and in the private R2 bucket
 # comicine-originals (git ignores src/static/portfolio/). This script uploads them to
 # comicine-originals/portfolio/<file> as an auditable, restorable backup.
 #
@@ -19,8 +19,7 @@
 #   bash ops/upload_originals.sh --dry-run  # print what would run; contact nothing
 #
 # Credentials: CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID come from the local
-# secrets/webauthn.env (the same file pages_deploy.sh reads). The VPS was retired on
-# 2026-09-17, so no credential is ever fetched from a remote host and no token is echoed.
+# secrets/webauthn.env (the same file pages_deploy.sh reads); no token is echoed.
 #
 # This repo lives in an iCloud-synced area, where in-repo node_modules is unusable;
 # wrangler comes from WRANGLER_BIN (default /tmp/wrangler-env/node_modules/.bin/wrangler).

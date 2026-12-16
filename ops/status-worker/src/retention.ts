@@ -8,10 +8,7 @@
  */
 
 /**
- * D1 retention job, migrated from the VPS `ops/prune_d1.py` (tasks/17, stage 6).
- *
- * The VPS cron no longer exists after retirement. Without this migration, D1 would grow
- * indefinitely until it reached the per-database limit.
+ * D1 retention job. Daily pruning prevents unbounded database growth.
  *
  * **This file owns the retention policy** (tasks/22 W7-8) and is the version scheduled by cron.
  * `ops/readme_facts.py` and `ops/prune_d1.py` both read their windows from here; at import,

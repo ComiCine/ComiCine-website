@@ -9,7 +9,6 @@
 
 # ComiCine.com deploy entrypoint (tasks/17, zero-VPS) -- the SINGLE deploy script.
 #
-# The VPS was retired on 2026-09-17: no ssh, no rsync, no remote restart, no nginx.
 # Full deploy = (1) git commit -> (2) git push -> (3) Cloudflare Pages (+ related Workers).
 #
 # Usage:

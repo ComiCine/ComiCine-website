@@ -247,13 +247,9 @@ export function escapeHtml(value: string): string {
 /**
  * Client IP for display and logs: trust only Cloudflare's `CF-Connecting-IP`.
  *
- * This previously preferred the `X-ComiCine-Client-IP` and
- * `X-ComiCine-Client-Country` headers added by the nginx proxy. That VPS was
- * decommissioned on 2026-09-17, so those headers no longer have a trusted
- * source. Accepting visitor-supplied values would poison visitor_rollups IP
- * hashes, country, and `ip_enc` (the admin's "view visitor IP" endpoint would
- * reveal the address supplied by an attacker), structured logs, and Turnstile
- * siteverify's `remoteip`. Those headers have been removed.
+ * Visitor-supplied proxy headers are untrusted. Accepting their values would
+ * poison visitor IP and country records, structured logs, and Turnstile
+ * siteverify's `remoteip`.
  *
  * These helpers are only for display, tracking, and Turnstile `remoteip`.
  * Never use them for trust decisions such as `isGateTrustedIp` or `isBlocked`;

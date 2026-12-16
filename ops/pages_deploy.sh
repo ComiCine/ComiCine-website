@@ -9,7 +9,6 @@
 
 # ComiCine - Cloudflare Pages build and deploy (tasks/17, zero-VPS)
 #
-# The VPS was retired on 2026-09-17: no ssh, no remote secrets, no rsync.
 # Credentials come from the environment when supplied by CI, or from local
 # secrets/webauthn.env otherwise; values are never committed, written to logs, or echoed.
 #

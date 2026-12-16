@@ -9,10 +9,8 @@ See ADDITIONAL_TERMS.txt.
 
 Transactional-mail layout and four-language copy for ComiCine.
 
-**Status: deprecated (2026-10-11, tasks/22 W7-13).** Nothing in the running system
-calls the Python renderer any more: the VPS Flask app that used it was retired and
-Cloudflare Access replaced the login mail flow. The only production mail that still
-goes out is the **status-worker alert**, which owns its own copy.
+The Python renderer is unused. Cloudflare Access handles login, and the status Worker
+owns the copy for its alerts.
 
 ## Owner map (do not duplicate copy)
 
@@ -66,7 +64,7 @@ login), so this case is kept for reference only.
 
 ## Sending notes
 
-- **Preferred channel after the VPS retirement**: the status-worker's
+- **Preferred channel**: the status-worker's
   `ALERT_WEBHOOK_URL` (HTTP webhook, Feishu bot format by default).
 - **Fallback**: the Workers `send_email` binding (requires Email Sending). Sender
   domain `comicine.com`; DNS changes stay on the `cf-bounce` subdomain, the root SPF

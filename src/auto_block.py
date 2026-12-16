@@ -11,11 +11,8 @@
 Blocklist sync script: reconcile the local blocklist snapshot with D1
 `blocked_ips` (the single source of truth).
 
-This script previously scanned Nginx access logs on the VPS to generate blocked
-networks. Nginx was removed with the VPS on `2026-09-17`, and the scanning code
-(`LOG_PATTERN`, `SCAN_PATTERNS`, `_is_scan_path`, `collect_logs`, `analyze`, and
-`run_scan`) was deleted. Logs now come only from the Cloudflare edge (such as
-`ray_log_v2`), and blocking decisions are made by Pages or Workers.
+Logs come from the Cloudflare edge (such as `ray_log_v2`), and blocking
+decisions are made by Pages or Workers.
 
 Authoritative flow: D1 `blocked_ips` -> daily sync-worker -> Cloudflare IP List.
 `blocklist.txt` is a local import seed and auditable snapshot. The CF List is

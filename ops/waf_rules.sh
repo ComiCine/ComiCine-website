@@ -25,8 +25,7 @@
 #   bash ops/waf_rules.sh --from=<file>            # offline: plan from another snapshot file
 #
 # Credentials: CLOUDFLARE_API_TOKEN from the environment, else from the local
-# secrets/webauthn.env (never echoed, never written to disk). The VPS was retired
-# on 2026-09-17, so nothing here talks to a server over ssh.
+# secrets/webauthn.env (never echoed, never written to disk).
 #
 # --dry-run is fully offline: it reads the local snapshot and touches no network.
 # Live modes (--show / --snapshot / --apply) call the Cloudflare API with curl.

@@ -220,7 +220,7 @@ export interface ExcludedTable {
 export const EXCLUDED_TABLES: readonly ExcludedTable[] = [
   {
     name: "visitors",
-    why: "Legacy VPS-era table (~13.9k rows, plaintext ip TEXT). No code reads it since the 2026-09-17 edge migration, and copying it would put plaintext IPs into a second store.",
+    why: "Unused table (~13.9k rows, plaintext ip TEXT); copying it would create a second store of plaintext IPs.",
   },
   {
     name: "visitors_daily",

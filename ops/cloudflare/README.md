@@ -498,9 +498,8 @@ current measurement, not the 2026-10-10 figure above.
 
 Deliberately **not** read, with the reason recorded in `manifest.json` next to the data:
 
-- `visitors` (~13.9k rows) -- legacy VPS-era table with plaintext IPs; no code has read it
-  since the 2026-09-17 edge migration, and copying it would create a second store of
-  plaintext IPs.
+- `visitors` (~13.9k rows) -- unused table with plaintext IPs; copying it would create
+  a second store of plaintext IPs.
 - `visitors_daily` (~11.3k rows) -- derived aggregate, rebuilt by
   `ops/prune_d1.py --mode aggregate` from `visitors_v2` + `visitor_rollups`.
 - `visitor_rollups`, `visitors_v2`, `ray_log_v2`, `events` -- already archived daily into
