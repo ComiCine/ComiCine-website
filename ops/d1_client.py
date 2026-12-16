@@ -17,6 +17,7 @@ check_ip_rays.py.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import sys
@@ -49,7 +50,7 @@ def is_transient_cloudflare_error(error: Exception) -> bool:
     elif isinstance(error, urllib.error.HTTPError):
         status = error.code
     else:
-        return isinstance(error, (urllib.error.URLError, TimeoutError, ConnectionError))
+        return isinstance(error, (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead))
     return status in TRANSIENT_HTTP_STATUS_CODES or 500 <= status <= 599
 
 

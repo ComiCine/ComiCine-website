@@ -25,7 +25,7 @@ Why not query directly by IP:
     on 2026-09-25, so it is used only as a historical fallback.
 
 Usage:
-    python3 ops/check_ip_rays.py 176.122.161.108          # most recent 5 by default
+    python3 ops/check_ip_rays.py 176.122.161.108          # most recent 10 by default
     python3 ops/check_ip_rays.py 176.122.161.108 --limit 10
     python3 ops/check_ip_rays.py --hash d51153cb767fc758   # skip decryption when ip_hash is known
     python3 ops/check_ip_rays.py 8.8.8.8 --json
@@ -51,7 +51,7 @@ sys.path.insert(0, str(ROOT))
 
 from ops import d1_client  # noqa: E402
 
-DEFAULT_LIMIT = 5
+DEFAULT_LIMIT = 10
 
 # ip_enc requires cryptography. If it is unavailable, only the IP-to-hash step is skipped; --hash remains available.
 try:
@@ -118,10 +118,6 @@ def resolve_hashes(cfg: dict[str, str], env: dict[str, str], ip: str) -> tuple[l
     if Fernet is None:
         return [], "this python has no cryptography module; cannot decrypt ip_enc (use an interpreter that has it)"
 
-    rows = d1_query_retry(cfg, "SELECT ip_hash, ip_enc, last_ts FROM visitor_rollups WHERE ip_enc IS NOT NULL AND ip_enc != ''")
-    if rows is None:
-        return [], "visitor_rollups query failed (network/API flake; this does not mean there is no record)"
-
     try:
         fernet = Fernet(key.encode())
     except Exception:  # noqa: BLE001
@@ -129,27 +125,50 @@ def resolve_hashes(cfg: dict[str, str], env: dict[str, str], ip: str) -> tuple[l
 
     target = ipaddress.ip_address(ip)
     hashes: list[str] = []
-    for row in rows:
-        token = row.get("ip_enc") or ""
-        if not token:
-            continue
-        try:
-            candidate = fernet.decrypt(str(token).encode()).decode()
-        except (InvalidToken, ValueError, TypeError):
-            continue  # Skip historical rows that cannot be decrypted with the current key.
-        try:
-            if ipaddress.ip_address(candidate) != target:
+    last_rowid = 0
+    while True:
+        rows = d1_query_retry(cfg, "SELECT rowid, ip_hash, ip_enc FROM visitor_rollups "
+                              f"WHERE rowid > {last_rowid} AND ip_enc IS NOT NULL AND ip_enc != '' "
+                              "ORDER BY rowid LIMIT 50")
+        if rows is None:
+            return hashes, "visitor_rollups query failed; IP lookup is incomplete"
+        if not rows:
+            break
+        for row in rows:
+            token = row.get("ip_enc") or ""
+            if not token:
                 continue
-        except ValueError:
-            continue
-        row_hash = str(row.get("ip_hash") or "").strip()
-        if row_hash and row_hash not in hashes:
-            hashes.append(row_hash)
+            try:
+                candidate = fernet.decrypt(str(token).encode()).decode()
+                if ipaddress.ip_address(candidate) != target:
+                    continue
+            except (InvalidToken, ValueError, TypeError):
+                continue
+            row_hash = str(row.get("ip_hash") or "").strip()
+            if row_hash and row_hash not in hashes:
+                hashes.append(row_hash)
+        last_rowid = int(rows[-1]["rowid"])
+        if len(rows) < 50:
+            break
 
     if not hashes:
         # ip_enc covers only rows written after this feature was enabled; an empty result does not mean the IP was never seen.
         return [], "this IP is not present in ip_enc (that column only covers records written after encryption was enabled; it may be an older visit)"
     return hashes, None
+
+
+def query_pages(cfg: dict[str, str], sql: str, limit: int, table: str) -> tuple[list[dict], str | None]:
+    rows: list[dict] = []
+    base = sql.rsplit(" LIMIT ", 1)[0]
+    while len(rows) < limit:
+        batch = min(50, limit - len(rows))
+        page = d1_query_retry(cfg, f"{base} LIMIT {batch} OFFSET {len(rows)}")
+        if page is None:
+            return rows, f"{table} query failed; lookup is incomplete"
+        rows.extend(page)
+        if len(page) < batch:
+            break
+    return rows, None
 
 
 def rays_by_hash(cfg: dict[str, str], hashes: list[str], limit: int) -> tuple[list[dict], str | None]:
@@ -161,10 +180,7 @@ def rays_by_hash(cfg: dict[str, str], hashes: list[str], limit: int) -> tuple[li
         "SELECT ray, ts, host, normalized_path AS path, method, status, country, ip_hash, duration_ms "
         f"FROM ray_log_v2 WHERE ip_hash IN ({quoted}) ORDER BY ts DESC LIMIT {int(limit)}"
     )
-    rows = d1_query_retry(cfg, sql)
-    if rows is None:
-        return [], "ray_log_v2 query failed (network/API flake; this does not mean there is no record)"
-    return rows, None
+    return query_pages(cfg, sql, limit, "ray_log_v2")
 
 
 def rays_legacy(cfg: dict[str, str], ip: str, limit: int) -> tuple[list[dict], str | None]:
@@ -173,10 +189,7 @@ def rays_legacy(cfg: dict[str, str], ip: str, limit: int) -> tuple[list[dict], s
         "SELECT ray, ts, host, path, method, status, country, ip "
         f"FROM ray_log WHERE ip = '{ip.replace(chr(39), chr(39) * 2)}' ORDER BY ts DESC LIMIT {int(limit)}"
     )
-    rows = d1_query_retry(cfg, sql)
-    if rows is None:
-        return [], "ray_log query failed (network/API flake; this does not mean there is no record)"
-    return rows, None
+    return query_pages(cfg, sql, limit, "ray_log")
 
 
 def render_v2(row: dict) -> str:
@@ -209,10 +222,13 @@ def main() -> int:
     parser.add_argument("target", nargs="?", help="client IP, e.g. 176.122.161.108 / 240e:404::1")
     parser.add_argument("--hash", dest="hash_value", help="known ip_hash (16 hex chars); skips IP decryption")
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help=f"number of rows to return (default {DEFAULT_LIMIT})")
+    parser.add_argument("--full", action="store_true", help="show all retained records")
     parser.add_argument("--json", action="store_true", help="emit JSON instead of text")
     args = parser.parse_args()
 
     limit = max(1, args.limit)
+    if args.full:
+        limit = 2147483647
     env = d1_client.load_env(ROOT / "secrets" / "webauthn.env")
     cfg = d1_client.cloudflare_config(env)
 
@@ -268,6 +284,10 @@ def main() -> int:
             warnings.append(warn2)
         legacy = [r for r in extra if r.get("ray") not in {x.get("ray") for x in rows}]
 
+    combined = sorted(rows + legacy, key=lambda row: row.get("ts") or 0, reverse=True)[:limit]
+    rows = [row for row in combined if row in rows]
+    legacy = [row for row in combined if row in legacy]
+
     if args.json:
         print(json.dumps(
             {
@@ -281,10 +301,10 @@ def main() -> int:
             indent=2,
             default=str,
         ))
-        return 0 if (rows or legacy) else 1
+        return 0 if (rows or legacy) and not warnings else 1
 
     label = ip or f"hash:{hashes[0]}"
-    print(f"{label} latest {limit} Ray ID(s)", flush=True)
+    print(f"{label} {'all retained' if args.full else f'latest {limit}'} Ray ID(s)", flush=True)
     if hashes:
         print(f"  ip_hash {', '.join(hashes)}")
     for row in rows:
@@ -296,9 +316,10 @@ def main() -> int:
         print(f"  note: {note}", file=sys.stderr)
 
     if not rows and not legacy:
-        print(f"\nno records found: {label}", file=sys.stderr)
+        message = "lookup incomplete" if warnings else "no records found"
+        print(f"\n{message}: {label}", file=sys.stderr)
         return 1
-    return 0
+    return 1 if warnings else 0
 
 
 if __name__ == "__main__":

@@ -45,9 +45,9 @@ def test_terminal_output_is_english():
     assert not offenders, "terminal-facing text must be English:\n" + "\n".join(offenders)
 
 
-def test_default_limit_is_five():
-    """The default result limit is five (specified on 2026-09-27)."""
-    assert cir.DEFAULT_LIMIT == 5
+def test_default_limit_is_ten():
+    """The default result limit is ten."""
+    assert cir.DEFAULT_LIMIT == 10
 
 
 @pytest.mark.parametrize(
@@ -130,6 +130,22 @@ def test_resolve_hashes_requires_key(monkeypatch):
     assert "VISITOR_IP_KEY" in warn
 
 
+def test_query_pages_returns_all_and_reports_failure(monkeypatch):
+    calls = []
+
+    def query(cfg, sql):
+        calls.append(sql)
+        if len(calls) == 1:
+            return [{"ts": i} for i in range(50)]
+        return None
+
+    monkeypatch.setattr(cir, "d1_query_retry", query)
+    rows, warning = cir.query_pages({}, "SELECT ts FROM ray_log ORDER BY ts DESC LIMIT 100", 100, "ray_log")
+    assert len(rows) == 50
+    assert "OFFSET 50" in calls[1]
+    assert warning and "incomplete" in warning
+
+
 def test_resolve_hashes_roundtrip(monkeypatch):
     """Decrypt each row to its IP and map it to the ip_hash from that same row."""
     if cir.Fernet is None:  # pragma: no cover - Depends on the Python interpreter.
@@ -145,10 +161,10 @@ def test_resolve_hashes_roundtrip(monkeypatch):
         cir,
         "d1_query_retry",
         lambda cfg, sql, tries=4: [
-            {"ip_hash": "d51153cb767fc758", "ip_enc": token},
-            {"ip_hash": "aaaaaaaaaaaaaaaa", "ip_enc": other},
-            {"ip_hash": "bbbbbbbbbbbbbbbb", "ip_enc": "not-a-valid-token"},
-            {"ip_hash": "cccccccccccccccc", "ip_enc": ""},
+            {"rowid": 1, "ip_hash": "d51153cb767fc758", "ip_enc": token},
+            {"rowid": 2, "ip_hash": "aaaaaaaaaaaaaaaa", "ip_enc": other},
+            {"rowid": 3, "ip_hash": "bbbbbbbbbbbbbbbb", "ip_enc": "not-a-valid-token"},
+            {"rowid": 4, "ip_hash": "cccccccccccccccc", "ip_enc": ""},
         ],
     )
 
