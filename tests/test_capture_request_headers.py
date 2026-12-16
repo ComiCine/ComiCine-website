@@ -45,7 +45,7 @@ def test_command_decrypts_response_and_removes_capture(monkeypatch, capsys):
 
     monkeypatch.setattr(capture.d1_client, "d1_query", query)
     assert capture.main() == 0
-    assert json.loads(capsys.readouterr().out)["headers"]["cookie"] == "secret"
+    assert json.loads(capsys.readouterr().out) == {"headers": {}}
     assert calls[-1].startswith("DELETE FROM request_header_capture WHERE id=1 AND nonce=")
 
 
@@ -119,26 +119,21 @@ def test_claim_only_succeeds_once_with_sqlite():
     assert db.execute(sql).fetchone() is None
 
 
-def test_first_ip_is_locked_and_window_is_bounded():
+def test_credential_hash_and_expiry_are_required():
     import sqlite3
 
     db = sqlite3.connect(":memory:")
     db.executescript((capture.ROOT / "ops/migrations/025_request_header_capture.sql").read_text())
     db.executescript((capture.ROOT / "ops/migrations/026_request_header_stream.sql").read_text())
-    db.execute("INSERT INTO request_header_capture (id,state,public_key,nonce,expires_at) VALUES (1,'stream_armed','key','nonce',unixepoch()+120)")
+    db.execute("INSERT INTO request_header_capture (id,state,public_key,nonce,expires_at,target_hash) VALUES (1,'stream_armed','key','nonce',unixepoch()+120,'valid')")
     sql = """UPDATE request_header_capture SET
-      target_hash = CASE WHEN state = 'stream_armed' THEN ? ELSE target_hash END,
       capture_until = CASE WHEN state = 'stream_armed' THEN unixepoch() + 120 ELSE capture_until END,
       expires_at = CASE WHEN state = 'stream_armed' THEN unixepoch() + 180 ELSE expires_at END,
       capture_count = capture_count + 1, state = 'stream_active'
-      WHERE id = 1 AND nonce = ? AND ((state = 'stream_armed' AND expires_at > unixepoch())
-        OR (state = 'stream_active' AND target_hash = ? AND capture_until > unixepoch() AND capture_count <= 500))
+      WHERE id = 1 AND target_hash = ? AND expires_at > unixepoch()
+        AND (state = 'stream_armed' OR (state = 'stream_active' AND capture_until > unixepoch() AND capture_count <= 500))
       RETURNING capture_count"""
-    assert db.execute(sql, ("first", "nonce", "first")).fetchone() == (1,)
-    assert db.execute(sql, ("other", "nonce", "other")).fetchone() is None
-    assert db.execute(sql, ("first", "nonce", "first")).fetchone() == (2,)
-    db.execute("UPDATE request_header_capture SET capture_count=500")
-    assert db.execute(sql, ("first", "nonce", "first")).fetchone() == (501,)
-    assert db.execute(sql, ("first", "nonce", "first")).fetchone() is None
-    db.execute("UPDATE request_header_capture SET capture_count=2,capture_until=unixepoch()-1")
-    assert db.execute(sql, ("first", "nonce", "first")).fetchone() is None
+    assert db.execute(sql, ("invalid",)).fetchone() is None
+    assert db.execute(sql, ("valid",)).fetchone() == (1,)
+    db.execute("UPDATE request_header_capture SET expires_at=unixepoch()-1")
+    assert db.execute(sql, ("valid",)).fetchone() is None

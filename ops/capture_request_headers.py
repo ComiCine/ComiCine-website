@@ -4,16 +4,18 @@
 # Copyright (C) 2026-Present ComiCine
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Capture requests from the first external IP for 120 seconds."""
+"""Capture explicitly enrolled diagnostic requests for 120 seconds."""
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import http.client
 import json
 import os
 import secrets
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -31,6 +33,21 @@ def b64num(n: int) -> str:
     return base64.urlsafe_b64encode(n.to_bytes((n.bit_length() + 7) // 8, "big")).rstrip(b"=").decode()
 
 
+SAFE_VALUES = {
+    "sec-fetch-dest": {"document", "empty", "iframe", "image", "script", "style", "font", "video", "audio"},
+    "sec-fetch-mode": {"navigate", "cors", "no-cors", "same-origin", "websocket"},
+    "sec-fetch-site": {"same-origin", "same-site", "cross-site", "none"},
+}
+
+
+def safe_payload(payload: dict) -> dict:
+    headers = payload.get("headers", {})
+    if not isinstance(headers, dict):
+        headers = {}
+    return {"headers": {name: value for name, value in headers.items()
+                        if name in SAFE_VALUES and isinstance(value, str) and value in SAFE_VALUES[name]}}
+
+
 def main() -> int:
     os.environ.setdefault("SSL_CERT_FILE", certifi.where())
     cfg = d1_client.cloudflare_config(d1_client.load_env(ROOT / "secrets/webauthn.env"))
@@ -38,6 +55,10 @@ def main() -> int:
     nums = key.public_key().public_numbers()
     public_key = json.dumps({"kty": "RSA", "n": b64num(nums.n), "e": b64num(nums.e), "alg": "RSA-OAEP-256", "ext": True}, separators=(",", ":"))
     nonce = secrets.token_hex(16)
+    credential = secrets.token_hex(32)
+    credential_hash = hashlib.sha256(credential.encode()).hexdigest()
+    credential_path = None
+
     def query(sql: str) -> list[dict]:
         for attempt in range(4):
             try:
@@ -51,11 +72,15 @@ def main() -> int:
     query("CREATE TABLE IF NOT EXISTS request_header_capture (id INTEGER PRIMARY KEY, state TEXT NOT NULL, public_key TEXT NOT NULL, nonce TEXT NOT NULL, expires_at INTEGER NOT NULL, result TEXT)")
     query("DELETE FROM request_header_capture WHERE expires_at <= unixepoch()")
     try:
-        query(f"INSERT OR IGNORE INTO request_header_capture (id,state,public_key,nonce,expires_at) VALUES (1,'stream_armed','{public_key}','{nonce}',unixepoch()+120)")
+        query(f"INSERT OR IGNORE INTO request_header_capture (id,state,public_key,nonce,expires_at,target_hash) VALUES (1,'stream_armed','{public_key}','{nonce}',unixepoch()+120,'{credential_hash}')")
         if not query(f"SELECT nonce FROM request_header_capture WHERE id=1 AND nonce='{nonce}' AND expires_at > unixepoch()"):
             print("A capture is already active.", file=sys.stderr)
             return 1
-        print("Waiting for the next external request handled by Pages Functions (120 seconds).", file=sys.stderr, flush=True)
+        with tempfile.NamedTemporaryFile(mode="w", prefix="comicine-diagnostic-", delete=False) as token_file:
+            credential_path = token_file.name
+            token_file.write(credential)
+        print(f"Diagnostic credential file: {credential_path}", file=sys.stderr, flush=True)
+        print("Send its contents in the X-ComiCine-Diagnostic request header. Waiting 120 seconds.", file=sys.stderr, flush=True)
         wait_until = time.monotonic() + 120
         cursor = 0
         active = False
@@ -86,12 +111,12 @@ def main() -> int:
             state = rows[0]
             if state["state"] == "stream_active" and not active:
                 active = True
-                print("Capturing this IP for 120 seconds.", file=sys.stderr, flush=True)
+                print("Capturing enrolled requests for 120 seconds.", file=sys.stderr, flush=True)
             for item in items:
                 result = json.loads(item["result"])
                 aes_key = key.decrypt(base64.b64decode(result["key"]), padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
                 plaintext = AESGCM(aes_key).decrypt(base64.b64decode(result["iv"]), base64.b64decode(result["ciphertext"]), None)
-                print(json.dumps(json.loads(plaintext), ensure_ascii=False), flush=True)
+                print(json.dumps(safe_payload(json.loads(plaintext)), ensure_ascii=False), flush=True)
                 cursor = item["id"]
                 total += 1
             if active and state["now"] >= state["capture_until"] + 5 and not items:
@@ -111,6 +136,8 @@ def main() -> int:
             if not items:
                 time.sleep(1)
     finally:
+        if credential_path is not None:
+            Path(credential_path).unlink(missing_ok=True)
         try:
             query(f"DELETE FROM request_header_capture_items WHERE nonce='{nonce}'")
             query(f"DELETE FROM request_header_capture WHERE id=1 AND nonce='{nonce}'")

@@ -14,38 +14,34 @@ const SAFE_VALUES: Record<string, Set<string>> = {
 };
 const as64 = (bytes: Uint8Array): string => btoa(Array.from(bytes, (x) => String.fromCharCode(x)).join(""));
 
-/** Capture requests from the first external IP during a short diagnostic window. */
+/** Capture only requests explicitly enrolled in an active diagnostic session. */
 export async function captureRequestHeaders(env: Env, request: Request): Promise<void> {
   try {
-    const redacted: Record<string, string> = {};
-    for (const [name, value] of request.headers) {
-      redacted[name] = SAFE_VALUES[name]?.has(value) ? value : "[redacted]";
-    }
-    console.log(JSON.stringify({ event: "request_headers", headers: redacted }));
-    const receivedAt = new Date().toISOString();
-    const ip = request.headers.get("CF-Connecting-IP")?.trim();
-    const url = requestUrl(request);
-    const ua = request.headers.get("User-Agent") ?? "";
-    if (!env.DB || !ip || url.pathname === "/_health" || /^ComiCine-(Status|Probe)\//i.test(ua)) return;
-    const current = await env.DB.prepare("SELECT nonce FROM request_header_capture WHERE id = 1 AND state IN ('stream_armed','stream_active') AND expires_at > unixepoch()").first<{ nonce: string }>();
-    if (!current) return;
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${current.nonce}:${ip}`));
+    const credential = request.headers.get("X-ComiCine-Diagnostic") ?? "";
+    if (!/^[a-f0-9]{64}$/.test(credential) || !env.DB ||
+        requestUrl(request).pathname === "/_health" ||
+        /^ComiCine-(Status|Probe)\//i.test(request.headers.get("User-Agent") ?? "")) return;
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(credential));
     const targetHash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
     const row = await env.DB.prepare(`UPDATE request_header_capture SET
-      target_hash = CASE WHEN state = 'stream_armed' THEN ? ELSE target_hash END,
       capture_until = CASE WHEN state = 'stream_armed' THEN unixepoch() + 120 ELSE capture_until END,
       expires_at = CASE WHEN state = 'stream_armed' THEN unixepoch() + 180 ELSE expires_at END,
       capture_count = capture_count + 1,
       state = 'stream_active'
-      WHERE id = 1 AND nonce = ? AND ((state = 'stream_armed' AND expires_at > unixepoch())
-        OR (state = 'stream_active' AND target_hash = ? AND capture_until > unixepoch() AND capture_count <= 500))
+      WHERE id = 1 AND target_hash = ? AND expires_at > unixepoch()
+        AND (state = 'stream_armed' OR (state = 'stream_active' AND capture_until > unixepoch() AND capture_count <= 500))
       RETURNING public_key, nonce, expires_at, capture_count`)
-      .bind(targetHash, current.nonce, targetHash).first<{ public_key: string; nonce: string; expires_at: number; capture_count: number }>();
+      .bind(targetHash).first<{ public_key: string; nonce: string; expires_at: number; capture_count: number }>();
     if (!row || row.capture_count > 500) return;
+    const headers: Record<string, string> = {};
+    for (const [name, values] of Object.entries(SAFE_VALUES)) {
+      const value = request.headers.get(name);
+      if (value && values.has(value)) headers[name] = value;
+    }
     const key = await crypto.subtle.importKey("jwk", JSON.parse(row.public_key), { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
     const aes = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"]);
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const payload = new TextEncoder().encode(JSON.stringify({ timestamp: receivedAt, method: request.method, url: request.url, headers: Object.fromEntries(request.headers), cf: (request as Request & { cf?: unknown }).cf ?? null }));
+    const payload = new TextEncoder().encode(JSON.stringify({ headers }));
     const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, aes, payload);
     const raw = await crypto.subtle.exportKey("raw", aes);
     const wrapped = await crypto.subtle.encrypt({ name: "RSA-OAEP" }, key, raw);

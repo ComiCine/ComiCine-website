@@ -527,6 +527,18 @@ WITH tail AS (
   FROM scoped
 """
 
+def test_visitor_stats_counts_same_ip_once_per_daily_group(migrated_db: sqlite3.Connection) -> None:
+    # One synthetic IP appears in the same group on two separate days.
+    for day in ("2026-01-01", "2026-01-02"):
+        migrated_db.execute(
+            "INSERT INTO visitors_daily (day, country, page_slug, status, unique_ips, requests) VALUES (?, 'ZZ', '', 200, 1, 1)",
+            (day,),
+        )
+    row = migrated_db.execute(VISITOR_STATS_SQL, (9999999999, 9999999999, "2026-01-01", "2026-01-03")).fetchone()
+    assert row[1] == 2
+    assert row[2] == 2
+
+
 # Anchors for `statsSql()`: `${legacyTail}` sits between the first two, so the literal is split the
 # same way the source is.
 VISITOR_STATS_ANCHORS = (
