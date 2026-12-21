@@ -33,12 +33,11 @@ window.addEventListener('pageshow', function(e) {
     if (e.persisted) initDashboard();
 });
 
-// Re-render dialog titles, descriptions, and the account list after a language change.
+// Re-render dialog text and the account list after a language change.
 document.addEventListener('languagechange', function() {
     var modal = document.getElementById('modal');
     if (modal && !modal.classList.contains('hidden')) {
         document.getElementById('modal-title').textContent = editingId ? t('modal_edit_title') : t('modal_add_title');
-        document.getElementById('modal-desc').textContent = editingId ? t('modal_edit_desc') : t('modal_add_desc');
     }
     var dmodal = document.getElementById('delete-modal');
     if (dmodal && !dmodal.classList.contains('hidden')) {
@@ -418,7 +417,6 @@ function openEditModal(id) {
     if (!modal) return;
     editingId = id;
     document.getElementById('modal-title').textContent = t('modal_edit_title');
-    document.getElementById('modal-desc').textContent = t('modal_edit_desc');
     document.getElementById('field-email').value = a.email.split('@')[0];
     document.getElementById('field-notes').value = a.notes || '';
     // The list API returns a masked password, so fetch the real value through the reveal endpoint.

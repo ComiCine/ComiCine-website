@@ -78,6 +78,7 @@
         .modal-overlay.hidden { display:none !important; }
         .modal { background:var(--panel-bg);border:1px solid var(--line);border-radius:var(--radius-lg);padding:32px;width:90%;max-width:440px; }
         .modal h2 { font-size:20px;font-weight:700;margin-bottom:4px; }
+        #modal h2 { margin-bottom:24px; }
         .modal .desc { font-size:13px;opacity:0.4;margin-bottom:24px; }
         .modal label { display:block;font-size:12px;font-weight:600;opacity:0.5;margin-bottom:4px;text-transform:uppercase;letter-spacing: calc(0.1em*var(--ls-scale)); }
         .modal input,.modal textarea { width:100%;padding:10px 12px;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--highlight);color:var(--text);font-size:14px;outline:none;box-sizing:border-box;margin-bottom:16px; }

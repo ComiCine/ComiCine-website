@@ -13,8 +13,8 @@ See ADDITIONAL_TERMS.txt.
 {% block body_class %}wide-nav-page{% endblock %}
 
 {% block head_links %}
-<link rel="preload" as="script" href="/static/js/apple-account.js?v=6">
-<link rel="stylesheet" href="/static/css/apple-account.css?v=6">
+<link rel="preload" as="script" href="/static/js/apple-account.js?v=7">
+<link rel="stylesheet" href="/static/css/apple-account.css?v=7">
 {% endblock %}
 
 {% block nav_links %}
@@ -80,7 +80,6 @@ See ADDITIONAL_TERMS.txt.
 <div class="modal-overlay hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
     <div class="modal">
         <h2 id="modal-title">{{ _('modal_add_title') }}</h2>
-        <p class="desc" id="modal-desc">{{ _('modal_add_desc') }}</p>
         <label data-i18n="label_email">{{ _('label_email') }}</label>
         <div class="email-field">
             <input type="text" id="field-email" placeholder="{{ _('email_prefix_placeholder') }}" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:email_prefix_placeholder">
@@ -124,5 +123,5 @@ See ADDITIONAL_TERMS.txt.
 
 {% block scripts %}
     <script src="/static/js/dialog.js?v=1" defer></script>
-    <script src="/static/js/apple-account.js?v=6" defer></script>
+    <script src="/static/js/apple-account.js?v=7" defer></script>
 {% endblock %}

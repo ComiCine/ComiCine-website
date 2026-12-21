@@ -26,7 +26,7 @@
         /* Statistics cards. */
         .stats-row { display: flex; gap: 10px; padding: 0 0 14px 0; flex-shrink: 0; }
         .stat-card {
-            flex: 1; min-width: 0; padding: 16px;
+            flex: 1; min-width: 0; padding: 16px; text-align: center;
             background: rgba(var(--visitor-panel-rgb), 0.85); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
             border: 1px solid var(--line); border-radius: var(--radius-md);
         }
@@ -34,7 +34,7 @@
             .stat-card { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
         }
         .stat-value { font-size: 22px; font-weight: 700; line-height: 1; letter-spacing: calc(0.02em*var(--ls-scale)); }
-        .stat-label { font-size: 9px; text-transform: uppercase; letter-spacing: calc(0.18em*var(--ls-scale)); opacity: 0.4; margin-top: 6px; font-weight: 600; white-space: nowrap; }
+        .stat-label { font-size: 9px; text-transform: uppercase; letter-spacing: calc(0.18em*var(--ls-scale)); opacity: 0.4; margin-top: 6px; font-weight: 600; overflow-wrap: anywhere; }
 
         /* Filter bar. */
         .filter-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0 0 12px 0; flex-shrink: 0; }
