@@ -8,9 +8,7 @@
 /**
  * Visitor dashboard.
  *
- * Status filtering is entirely local: the first load makes one request to /api/visitors.
- * Clicking a status chip updates the DOM without requesting /api/visitors?status=....
- * Auto-refresh, language changes, and page visibility changes also use the endpoint without a status parameter.
+ * Status filters and additional pages are loaded on demand.
  *
  * Clicking a row requests /api/visitors/<hash>/ip to decrypt its full IP; the list endpoint only returns hashes.
  * On success, open https://ipinfo.io/<ip> in a new tab.
@@ -19,7 +17,6 @@
  * the failure class in the status row, where the retry button reuses refresh().
  */
 
-import { filterMarkers } from './visitor-filter.js';
 import { classifyFailure, REQUEST_TIMEOUT_MS } from './visitor-request.js';
 
 // Data and request state.
@@ -27,6 +24,9 @@ let allMarkers = [];
 let canRevealIp = false;
 let statusCounts = {};
 let currentStatus = 'all';
+let loadedStatus = 'all';
+let hasMore = false;
+let pageSize = 500;
 let inFlight = false;
 let dataLoaded = false;
 let lastLoadedAt = 0;
@@ -105,9 +105,11 @@ function renderStatus() {
   if (retry) retry.hidden = !failed;
 }
 
-async function refresh() {
+async function refresh(append = false) {
   if (inFlight) return;
   inFlight = true;
+  const requestStatus = currentStatus;
+  const offset = append ? allMarkers.length : 0;
   let refreshed = false;
   let responseStatus;
   let timedOut = false;
@@ -123,7 +125,10 @@ async function refresh() {
   try {
     if (!dataLoaded) showLoading();
 
-    const resp = await fetch('/api/visitors', {
+    const params = new URLSearchParams();
+    if (requestStatus !== 'all') params.set('status', requestStatus);
+    if (offset) params.set('offset', String(offset));
+    const resp = await fetch('/api/visitors' + (params.size ? '?' + params.toString() : ''), {
       signal: controller.signal,
       headers: { Accept: 'application/json' },
     });
@@ -145,7 +150,12 @@ async function refresh() {
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
 
     const data = await resp.json();
-    allMarkers = Array.isArray(data.markers) ? data.markers : [];
+    if (requestStatus !== currentStatus) return;
+    const markers = Array.isArray(data.markers) ? data.markers : [];
+    allMarkers = append ? allMarkers.concat(markers) : markers;
+    pageSize = Number(data.max_markers) || 500;
+    hasMore = markers.length === pageSize;
+    loadedStatus = requestStatus;
     canRevealIp = data.can_reveal_ip === true;
     statusCounts = data.status_counts || {};
     dataLoaded = true;
@@ -158,12 +168,13 @@ async function refresh() {
     // Keep the last good table visible: a transient refresh failure must not blank the
     // dashboard for up to ten minutes until the next poll succeeds.
     lastFailure = classifyFailure({ status: responseStatus, error, timedOut });
-    if (!dataLoaded) showError();
+    if (!dataLoaded || loadedStatus !== requestStatus) showError();
   } finally {
     clearTimeout(timeoutId);
     inFlight = false;
     if (refreshed) applyFilter();
     renderStatus();
+    if (requestStatus !== currentStatus) refresh();
   }
 }
 
@@ -298,15 +309,17 @@ function applyFilter() {
   if (!dataLoaded || inFlight) return;
   renderChips(statusCounts);
 
-  const filtered = filterMarkers(allMarkers, currentStatus);
-  renderList(filtered);
+  if (loadedStatus === currentStatus) renderList(allMarkers);
 }
 
 document.getElementById('filter-bar').addEventListener('click', (event) => {
   const btn = event.target.closest('.chip');
   if (!btn) return;
+  if (currentStatus === btn.dataset.status) return;
   currentStatus = btn.dataset.status;
-  applyFilter();
+  renderChips(statusCounts);
+  showLoading();
+  refresh();
 });
 
 // Clicking a visitor row decrypts that IP and opens ipinfo.io.
@@ -422,8 +435,21 @@ function esc(value) {
   })[ch]);
 }
 
+
+function loadMoreOnScroll() {
+  if (!dataLoaded || inFlight || !hasMore || loadedStatus !== currentStatus) return;
+  const list = document.getElementById('visitor-list');
+  const mobile = window.matchMedia('(max-width: 767px)').matches;
+  const nearEnd = mobile
+    ? window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 240
+    : list.scrollTop + list.clientHeight >= list.scrollHeight - 240;
+  if (nearEnd) refresh(true);
+}
+document.getElementById('visitor-list').addEventListener('scroll', loadMoreOnScroll, { passive: true });
+window.addEventListener('scroll', loadMoreOnScroll, { passive: true });
+
 // Pause auto-refresh while the page is hidden to avoid background requests; refresh once when it becomes
-// visible again if the data is stale. Refreshing never changes currentStatus or sends a status parameter.
+// visible again if the data is stale.
 //
 // The 10-minute interval limits the cost of /api/visitors, the site's heaviest D1 query over a 30-day window.
 // Polling every 60 seconds can read millions of rows per day; on 2026-09-17 it hit the free-plan 5M daily

@@ -12,8 +12,7 @@
  *
  * Requires an authenticated session and reads aggregate data from D1. Read-only sessions receive
  * aggregate markers without IP identifiers; admin sessions receive recoverable IP addresses.
- * The frontend filters statuses locally, so the main frontend calls this endpoint without a status parameter.
- * `?status=<3-digit number>` remains available for deep links and external callers.
+ * Status filters and paginated markers are queried on demand.
  *
  * Window: statistics cover the 30 complete UTC days stored in `visitors_daily` (permanent daily
  * aggregate) plus the current, still incomplete UTC day appended from `visitor_rollups`. Because the
@@ -258,7 +257,7 @@ export function statsParams(window: VisitorWindow, includeLegacy: boolean): unkn
  *   - Do not use a correlated subquery (SELECT s2.country ... ORDER BY ts DESC LIMIT 1; 13.7M rows),
  *     NOT EXISTS (7.53M rows), or ROW_NUMBER() over all partitions (175,000 rows). The Free plan limit is 5M rows/day.
  */
-export function markerSql(includeLegacy: boolean, statusFilter: string): string {
+export function markerSql(includeLegacy: boolean, statusFilter: string, offset = 0): string {
   const legacyScope = includeLegacy
     ? `SELECT ip_hash, country, status, ts, 1 AS requests
          FROM visitors_v2
@@ -275,8 +274,8 @@ export function markerSql(includeLegacy: boolean, statusFilter: string): string 
          SELECT ip_hash, MAX(ts) AS last_ts
          FROM scoped
          GROUP BY ip_hash
-         ORDER BY last_ts DESC
-         LIMIT ${MAX_VISITOR_MARKERS}
+         ORDER BY last_ts DESC, ip_hash ASC
+         LIMIT ${MAX_VISITOR_MARKERS} OFFSET ${offset}
        ),
        latest AS (
          SELECT t.ip_hash, MAX(s.country) AS country
@@ -291,7 +290,7 @@ export function markerSql(includeLegacy: boolean, statusFilter: string): string 
        JOIN top t ON t.ip_hash = v.ip_hash
        JOIN latest l ON l.ip_hash = v.ip_hash
        GROUP BY v.ip_hash, v.status
-       ORDER BY MAX(v.ts) DESC, v.status`;
+       ORDER BY t.last_ts DESC, t.ip_hash ASC, v.status`;
 }
 
 /** Bind values for `markerSql`, in statement order; the status value follows each window bound. */
@@ -470,6 +469,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       { status: 400, headers: { "Cache-Control": "no-store" } },
     );
   }
+  const offsetParam = url.searchParams.get("offset");
+  if (offsetParam !== null && (!/^(0|[1-9]\d{0,5})$/.test(offsetParam) || Number(offsetParam) % MAX_VISITOR_MARKERS !== 0)) {
+    return Response.json({ error: "Invalid offset" }, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+  const offset = offsetParam === null ? 0 : Number(offsetParam);
   const statusNum = statusParam === null ? null : Number(statusParam);
   const statusFilter = statusNum === null ? "" : " AND status = ?";
   const includeLegacy = visitorsIncludeLegacy();
@@ -488,7 +492,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   statsKeyUrl.searchParams.set("__stats", VISITOR_CACHE_VERSION);
   const markersKeyUrl = new URL(url.pathname, url.origin);
   if (statusNum !== null) markersKeyUrl.searchParams.set("status", String(statusNum));
-  markersKeyUrl.searchParams.set("__markers", VISITOR_CACHE_VERSION);
+  if (offset) markersKeyUrl.searchParams.set("offset", String(offset));
+  markersKeyUrl.searchParams.set("__markers", VISITOR_CACHE_VERSION + "p1");
 
   const cache = typeof caches !== "undefined"
     ? (caches as unknown as { default?: VisitorCacheLike }).default
@@ -535,7 +540,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   if (!markers) {
     const markerRows = await queryAll<MarkerRow>(
       context.env.DB,
-      markerSql(includeLegacy, statusFilter),
+      markerSql(includeLegacy, statusFilter, offset),
       ...markerParams(window, statusNum, includeLegacy),
     );
     markers = { markers: buildMarkers(markerRows) };
@@ -602,6 +607,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       status_counts: stats.status_counts,
       range_days: VISITOR_WINDOW_DAYS,
       max_markers: MAX_VISITOR_MARKERS,
+      offset,
       can_reveal_ip: canRevealIp,
       markers: responseMarkers,
     },

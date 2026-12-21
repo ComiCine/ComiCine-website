@@ -564,8 +564,8 @@ WITH scoped AS (
     SELECT ip_hash, MAX(ts) AS last_ts
     FROM scoped
     GROUP BY ip_hash
-    ORDER BY last_ts DESC
-    LIMIT 500
+    ORDER BY last_ts DESC, ip_hash ASC
+    LIMIT 500 OFFSET 0
   ),
   latest AS (
     SELECT t.ip_hash, MAX(s.country) AS country
@@ -580,7 +580,7 @@ WITH scoped AS (
   JOIN top t ON t.ip_hash = v.ip_hash
   JOIN latest l ON l.ip_hash = v.ip_hash
   GROUP BY v.ip_hash, v.status
-  ORDER BY MAX(v.ts) DESC, v.status
+  ORDER BY t.last_ts DESC, t.ip_hash ASC, v.status
 """
 
 # Same shape with `AND status = ?` appended to both branches of the union, as the source does when
@@ -655,9 +655,9 @@ ARCHIVE_SQL = {
 VISITOR_MARKER_ANCHORS = (
     "SELECT ip_hash, country, status, ts, 1 AS requests FROM visitors_v2 WHERE ts >= ?${statusFilter} UNION ALL",
     "WITH scoped AS ( ${legacyScope}SELECT ip_hash, country, status, last_ts AS ts, requests FROM visitor_rollups WHERE last_ts >= ?${statusFilter} ), top AS (",
-    "top AS ( SELECT ip_hash, MAX(ts) AS last_ts FROM scoped GROUP BY ip_hash ORDER BY last_ts DESC LIMIT",
+    "top AS ( SELECT ip_hash, MAX(ts) AS last_ts FROM scoped GROUP BY ip_hash ORDER BY last_ts DESC, ip_hash ASC LIMIT",
     "latest AS ( SELECT t.ip_hash, MAX(s.country) AS country FROM top t JOIN scoped s ON s.ip_hash = t.ip_hash AND s.ts = t.last_ts GROUP BY t.ip_hash )",
-    "SELECT v.ip_hash, l.country, v.status, SUM(v.requests) AS n, MAX(v.ts) AS last_ts FROM scoped v JOIN top t ON t.ip_hash = v.ip_hash JOIN latest l ON l.ip_hash = v.ip_hash GROUP BY v.ip_hash, v.status ORDER BY MAX(v.ts) DESC, v.status",
+    "SELECT v.ip_hash, l.country, v.status, SUM(v.requests) AS n, MAX(v.ts) AS last_ts FROM scoped v JOIN top t ON t.ip_hash = v.ip_hash JOIN latest l ON l.ip_hash = v.ip_hash GROUP BY v.ip_hash, v.status ORDER BY t.last_ts DESC, t.ip_hash ASC, v.status",
 )
 
 

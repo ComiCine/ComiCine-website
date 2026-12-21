@@ -144,7 +144,7 @@ describe("visitors SQL builders", () => {
   it("keeps the marker query shape that production was measured against", () => {
     const sqlCode = markerSql(true, "").replace(/--[^\n]*/g, "");
     expect(sqlCode).toContain("LIMIT 500");
-    expect(sqlCode).toContain("ORDER BY MAX(v.ts) DESC, v.status");
+    expect(sqlCode).toContain("ORDER BY t.last_ts DESC, t.ip_hash ASC, v.status");
     expect(sqlCode).not.toContain("MAX(v.country)");
     expect(sqlCode).not.toMatch(/SELECT\s+s2\.country/);
     expect(sqlCode).not.toContain("NOT EXISTS");
@@ -164,6 +164,18 @@ function setIncludeLegacy(value: boolean): boolean {
 }
 
 describe("visitors API", () => {
+  it("paginates filtered markers and rejects invalid offsets", async () => {
+    const bad = await onRequestGet(context(new Request("https://visitor.comicine.com/api/visitors?offset=501")) as never);
+    expect(bad.status).toBe(400);
+    expect(queryAll).not.toHaveBeenCalled();
+    vi.mocked(queryAll).mockResolvedValueOnce(singleRowStats).mockResolvedValueOnce(singleRowMarkers);
+    const response = await onRequestGet(context(new Request("https://visitor.comicine.com/api/visitors?status=418&offset=500")) as never);
+    expect(response.status).toBe(200);
+    expect(vi.mocked(queryAll).mock.calls[1][1]).toContain("LIMIT 500 OFFSET 500");
+    expect(vi.mocked(queryAll).mock.calls[1][1]).toContain("AND status = ?");
+    expect((await response.json()).offset).toBe(500);
+  });
+
   it("returns decrypted IPs only to administrators without caching plaintext", async () => {
     const testEnv = { VISITOR_IP_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" } as Env;
     const encrypted = await encryptVisitorIp("203.0.113.7", testEnv);
