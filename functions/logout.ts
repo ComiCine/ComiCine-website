@@ -16,6 +16,7 @@
  *   authenticate the next request with the remaining session, making logout appear ineffective.
  */
 
+import { IDENTITY_HOSTNAME } from "./_lib/config";
 import { accessLogoutUrl, accessTeamDomain } from "./_lib/access";
 import {
   clearLegacySessionCookie,
@@ -66,7 +67,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   // If Access is not configured, fall back to redirecting only to next; the local session has already been revoked.
-  const target = accessTeamDomain(env) ? accessLogoutUrl(env, next) : next;
+  const returnUrl = new URL("/logout/complete", `https://${IDENTITY_HOSTNAME}`);
+  returnUrl.searchParams.set("next", new URL(next, url.origin).toString());
+  const target = accessTeamDomain(env) ? accessLogoutUrl(env, returnUrl.toString()) : next;
   const resp = new Response(null, { status: 302, headers: { Location: target } });
   resp.headers.append("Set-Cookie", clearSessionCookie());
   // The pre-`__Host-` name is cleared too so a browser holding both cannot keep using the old one

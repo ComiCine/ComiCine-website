@@ -134,7 +134,7 @@ describe("logout next validation", () => {
     expect(resp.status).toBe(302);
     expect(resp.headers.get("Location")).toBe(
       "https://comicine.cloudflareaccess.com/cdn-cgi/access/logout?returnTo=" +
-        encodeURIComponent("https://comicine.com/"),
+        encodeURIComponent("https://identity.comicine.com/logout/complete?next=https%3A%2F%2Fcomicine.com%2F"),
     );
   });
 });

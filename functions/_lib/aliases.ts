@@ -21,6 +21,7 @@ import {
 
 export const IDENTITY_ALLOWED_PATHS = new Set([
   "/login",
+  "/logout/complete",
   "/api/identity/exchange",
   // CSP reports raised on the identity login page must reach the same-origin collector.
   // Deliberately not added to EXEMPT_PATH_PREFIXES in _lib/routing.ts, so the blocklist still applies.
