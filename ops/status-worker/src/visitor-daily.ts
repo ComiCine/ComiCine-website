@@ -10,12 +10,8 @@
 /**
  * Daily aggregation of visitor details into `visitors_daily`.
  *
- * `/api/visitors` reads its 30-day statistics from `visitors_daily` instead of scanning
- * `visitors_v2` + `visitor_rollups`, so the aggregate table has to keep moving forward on its own.
- * Before this module, `visitors_daily` was written only by the **manual**
- * `ops/prune_d1.py --mode aggregate --apply`; without a daily job the statistics would freeze as
- * soon as nobody ran that command. The status Worker now runs this aggregation from the same
- * `47 3 * * *` cron as retention.
+ * Complete-day summaries are retained for historical analysis independently of the visitor page,
+ * which reads its statistics from the same detail window as its list.
  *
  * Why the same SQL exists twice: `ops/prune_d1.py` remains the manual/backfill entry point (an
  * operator can run it from any machine, against any account), while this module is what the cron

@@ -14,11 +14,7 @@
  * aggregate markers without IP identifiers; admin sessions receive recoverable IP addresses.
  * Status filters and paginated markers are queried on demand.
  *
- * Window: statistics cover the 30 complete UTC days stored in `visitors_daily` (permanent daily
- * aggregate) plus the current, still incomplete UTC day appended from `visitor_rollups`. Because the
- * daily table is keyed by whole UTC days, the statistics window starts at the UTC midnight 30 days ago,
- * which can reach up to 24 hours further back than the rolling `now - 30 days` cutoff that the marker
- * query keeps; the comment on `statsSql` records that boundary rule.
+ * Statistics and markers both use the same rolling 30-day detail window.
  *
  * The legacy `visitors_v2` detail table has received no writes since hourly rollups landed and
  * retention prunes it after 30 days. `visitors_include_legacy` (config contract, default true) keeps it
@@ -61,7 +57,7 @@ const VISITOR_CACHE_SECONDS = 660;
  * independent parts under `__stats` and `__markers`; the version marker keeps the old whole-response
  * entries from ever being read with the new part format.
  */
-const VISITOR_CACHE_VERSION = `${VISITOR_CACHE_SECONDS}v2`;
+const VISITOR_CACHE_VERSION = `${VISITOR_CACHE_SECONDS}v3`;
 const VISITOR_PART_TAG_HEADER = "x-comicine-part-tag";
 const VISITOR_PART_TAG_LENGTH = 32;
 /** Hex characters of the composed response ETag. */
@@ -128,36 +124,15 @@ interface CachedPart<T> {
 }
 
 /**
- * Bounds of the statistics window.
- *
- * The marker query keeps the original rolling `now - 30 days` cutoff, so its result set is unchanged.
- * The statistics come from whole UTC days and start at the midnight of the day that cutoff falls in,
- * which may include up to 24 hours of that oldest day; the current day is appended from the tail.
+ * Bounds of the visitor window.
+ * Both statistics and markers use the same rolling cutoff.
  */
 export interface VisitorWindow {
-/** Inclusive Unix-second lower bound for the marker query. */
   cutoff: number;
-/** UTC midnight of the current day; `visitors_daily` never contains this incomplete day. */
-  todayStart: number;
-/** First UTC day read from `visitors_daily`, inclusive, formatted `YYYY-MM-DD`. */
-  dayStart: string;
-/** Current UTC day, exclusive, formatted `YYYY-MM-DD`; the current day comes from the tail query instead. */
-  dayEnd: string;
 }
 
 export function visitorWindow(nowMs: number): VisitorWindow {
-  const now = Math.floor(nowMs / 1000);
-  const todayStart = now - (now % DAY_SECONDS);
-  return {
-    cutoff: now - VISITOR_WINDOW_SECONDS,
-    todayStart,
-    dayStart: utcDay(todayStart - VISITOR_WINDOW_SECONDS),
-    dayEnd: utcDay(todayStart),
-  };
-}
-
-function utcDay(seconds: number): string {
-  return new Date(seconds * 1000).toISOString().slice(0, 10);
+  return { cutoff: Math.floor(nowMs / 1000) - VISITOR_WINDOW_SECONDS };
 }
 
 /**
@@ -175,27 +150,7 @@ export function visitorsIncludeLegacy(): boolean {
   return configured !== false;
 }
 
-/**
- * Aggregated statistics for the whole window in one D1 round trip.
- *
- * Complete days come from `visitors_daily` (one permanent row per UTC day and dimension) and the
- * current day is appended from `visitor_rollups`, grouped per (country, status) so the current day's
- * distinct IPs are not multiplied by page slug. Request totals and the status distribution stay
- * exact; `countries` stays an exact `COUNT(DISTINCT country)`.
- *
- * Metric caveat: `total_ips` used to be `COUNT(DISTINCT ip_hash)` over the detail rows. The daily table
- * stores no ip_hash, so it becomes `SUM(unique_ips)`, an "IP-days" upper bound that grows with the
- * window length because the same IP is counted once per day, country, page, and status. The field name
- * is unchanged so the frontend contract is untouched, but the number is not an exact distinct-IP count
- * and must not be presented as one without a decision to change the label.
- *
- * Boundary rule: `visitors_daily` holds whole UTC days only, so the window starts at the midnight of
- * the day 30 days ago and can include up to 24 hours of that day; the marker query keeps the rolling
- * 30x24h cutoff. The current day is never in `visitors_daily` (the aggregation only writes complete
- * days), so the tail supplies it and no request is counted twice.
- *
- * Parameter order: the current-day tail bound(s) first, then the `visitors_daily` window bounds.
- */
+/** Aggregate the same detail window as the markers, including globally distinct IPs. */
 export function statsSql(includeLegacy: boolean): string {
   const legacyTail = includeLegacy
     ? `SELECT ip_hash, country, status, 1 AS requests
@@ -204,27 +159,14 @@ export function statsSql(includeLegacy: boolean): string {
          UNION ALL
          `
     : "";
-  return `WITH tail AS (
+  return `WITH scoped AS NOT MATERIALIZED (
        ${legacyTail}SELECT ip_hash, country, status, requests
        FROM visitor_rollups
        WHERE last_ts >= ?
-     ),
-     tail_groups AS (
-       SELECT country, status, COUNT(DISTINCT ip_hash) AS unique_ips, SUM(requests) AS requests
-       FROM tail
-       GROUP BY country, status
-     ),
-     scoped AS (
-       SELECT country, status, unique_ips, requests
-       FROM visitors_daily
-       WHERE day >= ? AND day < ?
-       UNION ALL
-       SELECT country, status, unique_ips, requests
-       FROM tail_groups
      )
      SELECT
        COUNT(DISTINCT country) AS countries,
-       COALESCE(SUM(unique_ips), 0) AS ips,
+       COUNT(DISTINCT ip_hash) AS ips,
        COALESCE(SUM(requests), 0) AS requests,
        (SELECT GROUP_CONCAT(status || ':' || n, ',') FROM (
           SELECT status, SUM(requests) AS n FROM scoped GROUP BY status ORDER BY status
@@ -232,12 +174,9 @@ export function statsSql(includeLegacy: boolean): string {
      FROM scoped`;
 }
 
-/** Bind values for `statsSql`, in statement order. */
+/** Bind the same cutoff as the marker query. */
 export function statsParams(window: VisitorWindow, includeLegacy: boolean): unknown[] {
-  const params: unknown[] = [];
-  if (includeLegacy) params.push(window.todayStart);
-  params.push(window.todayStart, window.dayStart, window.dayEnd);
-  return params;
+  return includeLegacy ? [window.cutoff, window.cutoff] : [window.cutoff];
 }
 
 /**

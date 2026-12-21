@@ -90,16 +90,9 @@ const singleRowMarkers = [
 ];
 
 describe("visitor window", () => {
-  // The marker query keeps the rolling 30x24h cutoff, while the statistics read whole UTC days from
-  // visitors_daily and therefore start at the midnight of the day that cutoff falls in.
-  it("keeps the rolling marker cutoff and aligns the daily aggregate to UTC midnights", () => {
+  it("uses a rolling 30-day cutoff", () => {
     const window = visitorWindow(Date.parse("2026-08-27T12:34:56Z"));
-    expect(window.todayStart).toBe(Date.parse("2026-08-27T00:00:00Z") / 1000);
     expect(window.cutoff).toBe(Date.parse("2026-08-27T12:34:56Z") / 1000 - 30 * 24 * 60 * 60);
-    // The oldest whole day is 30 days before today, which is up to 24 hours older than the cutoff.
-    expect(window.dayStart).toBe("2026-07-28");
-    expect(window.dayEnd).toBe("2026-08-27");
-    expect(Date.parse(`${window.dayStart}T00:00:00Z`) / 1000).toBeLessThan(window.cutoff);
   });
 });
 
@@ -113,9 +106,8 @@ describe("visitors SQL builders", () => {
     expect(markerSql(false, "")).not.toContain("visitors_v2");
     expect(markerSql(true, " AND status = ?")).toContain("visitors_v2");
     expect(markerSql(false, " AND status = ?")).not.toContain("visitors_v2");
-    // Statistics always come from the permanent daily aggregate, never from detail rows.
-    expect(statsSql(true)).toContain("visitors_daily");
-    expect(statsSql(false)).toContain("visitors_daily");
+    expect(statsSql(true)).not.toContain("visitors_daily");
+    expect(statsSql(false)).not.toContain("visitors_daily");
     // visitors_v2 rows are single requests and have no requests column; the tail must count them as 1.
     const legacyTail = statsSql(true).slice(0, statsSql(true).indexOf("FROM visitors_v2"));
     expect(legacyTail.trimEnd().endsWith("1 AS requests")).toBe(true);
@@ -123,17 +115,8 @@ describe("visitors SQL builders", () => {
 
   it("binds window bounds in statement order with and without the legacy table", () => {
     const window = visitorWindow(Date.parse("2026-08-27T00:00:00Z"));
-    expect(statsParams(window, true)).toEqual([
-      window.todayStart,
-      window.todayStart,
-      window.dayStart,
-      window.dayEnd,
-    ]);
-    expect(statsParams(window, false)).toEqual([
-      window.todayStart,
-      window.dayStart,
-      window.dayEnd,
-    ]);
+    expect(statsParams(window, true)).toEqual([window.cutoff, window.cutoff]);
+    expect(statsParams(window, false)).toEqual([window.cutoff]);
     // The status value follows each window bound, exactly like the interpolated `AND status = ?`.
     expect(markerParams(window, null, true)).toEqual([window.cutoff, window.cutoff]);
     expect(markerParams(window, null, false)).toEqual([window.cutoff]);
@@ -225,10 +208,8 @@ describe("visitors API", () => {
     expect(resp.status).toBe(200);
     expect(vi.mocked(queryAll)).toHaveBeenCalledTimes(2);
     expect(vi.mocked(queryAll).mock.calls[0][1]).toContain("GROUP_CONCAT");
-    expect(vi.mocked(queryAll).mock.calls[0][2]).toBe(window.todayStart);
-    expect(vi.mocked(queryAll).mock.calls[0][3]).toBe(window.todayStart);
-    expect(vi.mocked(queryAll).mock.calls[0][4]).toBe(window.dayStart);
-    expect(vi.mocked(queryAll).mock.calls[0][5]).toBe(window.dayEnd);
+    expect(vi.mocked(queryAll).mock.calls[0][2]).toBe(window.cutoff);
+    expect(vi.mocked(queryAll).mock.calls[0][3]).toBe(window.cutoff);
     expect(vi.mocked(queryAll).mock.calls[1][1]).toContain("LIMIT 500");
     expect(vi.mocked(queryAll).mock.calls[1][2]).toBe(window.cutoff);
     expect(vi.mocked(queryAll).mock.calls[1][3]).toBe(window.cutoff);
@@ -324,8 +305,8 @@ describe("visitors API", () => {
       expect(first.headers.get("ETag")).toMatch(/^W\/"[0-9a-f]{32}"$/);
       // Statistics and markers are independent parts, so a miss writes two entries, one per key.
       expect(puts).toHaveLength(2);
-      expect(puts.some((key) => key.includes("__stats=660v2"))).toBe(true);
-      expect(puts.some((key) => key.includes("__markers=660v2"))).toBe(true);
+      expect(puts.some((key) => key.includes("__stats=660v3"))).toBe(true);
+      expect(puts.some((key) => key.includes("__markers=660v3"))).toBe(true);
       for (const cached of store.values()) {
         expect(cached.headers.get("Cache-Control")).toBe("public, max-age=660");
       }
@@ -383,7 +364,7 @@ describe("visitors API", () => {
       // One statistics query plus one marker query for each status; the statistics are cached.
       expect(vi.mocked(queryAll)).toHaveBeenCalledTimes(3);
       const calls = vi.mocked(queryAll).mock.calls;
-      expect(String(calls[0][1])).toContain("visitors_daily");
+      expect(String(calls[0][1])).toContain("COUNT(DISTINCT ip_hash)");
       expect(String(calls[1][1])).toContain("LIMIT 500");
       expect(String(calls[2][1])).toContain("LIMIT 500");
       expect(calls[1][3]).toBe(404);
@@ -547,7 +528,7 @@ describe("visitors API", () => {
       const calls = vi.mocked(queryAll).mock.calls;
       expect(String(calls[0][1])).not.toContain("visitors_v2");
       expect(String(calls[1][1])).not.toContain("visitors_v2");
-      expect(calls[0].slice(2)).toEqual([window.todayStart, window.dayStart, window.dayEnd]);
+      expect(calls[0].slice(2)).toEqual([window.cutoff]);
       expect(calls[1].slice(2)).toEqual([window.cutoff, 200]);
     } finally {
       setIncludeLegacy(original);

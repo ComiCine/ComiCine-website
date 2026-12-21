@@ -490,12 +490,9 @@ def test_visitor_rollups_lookup_is_indexed(migrated_db: sqlite3.Connection) -> N
     _assert_uses_index(plan, "idx_visitor_rollups_ip_hash")
 
 
-# `statsSql()` in `functions/api/visitors.ts:199` (30-day statistics), with `includeLegacy = true`,
-# line numbers are a snapshot; the drift assertion matches normalized content.
-# which `visitors_include_legacy` defaults to in `config-contract.json`. The source assembles this
-# from a `legacyTail` interpolation, so the drift anchors below are the literal segments.
+# The statistics use the same detail rows and cutoff as the visitor list.
 VISITOR_STATS_SQL = """
-WITH tail AS (
+WITH scoped AS NOT MATERIALIZED (
     SELECT ip_hash, country, status, 1 AS requests
     FROM visitors_v2
     WHERE ts >= ?
@@ -503,23 +500,10 @@ WITH tail AS (
     SELECT ip_hash, country, status, requests
     FROM visitor_rollups
     WHERE last_ts >= ?
-  ),
-  tail_groups AS (
-    SELECT country, status, COUNT(DISTINCT ip_hash) AS unique_ips, SUM(requests) AS requests
-    FROM tail
-    GROUP BY country, status
-  ),
-  scoped AS (
-    SELECT country, status, unique_ips, requests
-    FROM visitors_daily
-    WHERE day >= ? AND day < ?
-    UNION ALL
-    SELECT country, status, unique_ips, requests
-    FROM tail_groups
   )
   SELECT
     COUNT(DISTINCT country) AS countries,
-    COALESCE(SUM(unique_ips), 0) AS ips,
+    COUNT(DISTINCT ip_hash) AS ips,
     COALESCE(SUM(requests), 0) AS requests,
     (SELECT GROUP_CONCAT(status || ':' || n, ',') FROM (
        SELECT status, SUM(requests) AS n FROM scoped GROUP BY status ORDER BY status
@@ -527,25 +511,18 @@ WITH tail AS (
   FROM scoped
 """
 
-def test_visitor_stats_counts_same_ip_once_per_daily_group(migrated_db: sqlite3.Connection) -> None:
-    # One synthetic IP appears in the same group on two separate days.
-    for day in ("2026-01-01", "2026-01-02"):
-        migrated_db.execute(
-            "INSERT INTO visitors_daily (day, country, page_slug, status, unique_ips, requests) VALUES (?, 'ZZ', '', 200, 1, 1)",
-            (day,),
-        )
-    row = migrated_db.execute(VISITOR_STATS_SQL, (9999999999, 9999999999, "2026-01-01", "2026-01-03")).fetchone()
-    assert row[1] == 2
-    assert row[2] == 2
+def test_visitor_stats_match_the_detail_window(migrated_db: sqlite3.Connection) -> None:
+    migrated_db.execute("INSERT INTO visitor_rollups (bucket_hour, ip_hash, country, status, requests, last_ts) VALUES (1, 'a', 'US', 200, 2, 101)")
+    migrated_db.execute("INSERT INTO visitor_rollups (bucket_hour, ip_hash, country, status, requests, last_ts) VALUES (2, 'a', 'US', 418, 3, 102)")
+    migrated_db.execute("INSERT INTO visitor_rollups (bucket_hour, ip_hash, country, status, requests, last_ts) VALUES (3, 'b', 'CN', 401, 1, 99)")
+    row = migrated_db.execute(VISITOR_STATS_SQL, (100, 100)).fetchone()
+    assert tuple(row) == (1, 1, 5, "200:2,418:3")
 
-
-# Anchors for `statsSql()`: `${legacyTail}` sits between the first two, so the literal is split the
-# same way the source is.
 VISITOR_STATS_ANCHORS = (
     "SELECT ip_hash, country, status, 1 AS requests FROM visitors_v2 WHERE ts >= ? UNION ALL",
-    "SELECT ip_hash, country, status, requests FROM visitor_rollups WHERE last_ts >= ? ), tail_groups AS (",
-    "FROM visitors_daily WHERE day >= ? AND day < ?",
-    "SELECT COUNT(DISTINCT country) AS countries, COALESCE(SUM(unique_ips), 0) AS ips, COALESCE(SUM(requests), 0) AS requests, (SELECT GROUP_CONCAT(status || ':' || n, ',') FROM ( SELECT status, SUM(requests) AS n FROM scoped GROUP BY status ORDER BY status )) AS status_series FROM scoped",
+    "WITH scoped AS NOT MATERIALIZED ( ${legacyTail}SELECT ip_hash, country, status, requests FROM visitor_rollups WHERE last_ts >= ? )",
+    "COUNT(DISTINCT country) AS countries, COUNT(DISTINCT ip_hash) AS ips, COALESCE(SUM(requests), 0) AS requests",
+    "SELECT status, SUM(requests) AS n FROM scoped GROUP BY status ORDER BY status",
 )
 
 # `markerSql()` in `functions/api/visitors.ts:260` (top markers). The source interpolates
@@ -691,17 +668,13 @@ def test_hot_query_sql_matches_the_source(case: DriftCase) -> None:
 def test_visitor_stats_window_uses_the_expected_indexes(migrated_db: sqlite3.Connection) -> None:
     """The 30-day statistics query must read every source through its own range index.
 
-    Complete days come from `visitors_daily` through `idx_visitors_daily_day` (011); the current-day
-    tail comes from `visitors_v2` and `visitor_rollups` through the covering indexes 011 added for
-    exactly this aggregation. A table scan here is what pushed production over the 5M rows/day limit
-    on 2026-09-17, and a per-IP lookup index would mean the window is being probed per visitor again.
+    Both detail sources must use their timestamp indexes for the rolling window.
     """
     plan = _plan(
         migrated_db,
         VISITOR_STATS_SQL,
-        (WINDOW_START, WINDOW_START, DAY_START, DAY_END),
+        (WINDOW_START, WINDOW_START),
     )
-    _assert_uses_index(plan, "idx_visitors_daily_day")
     _assert_uses_index(plan, "idx_visitors_v2_ts_cover")
     _assert_uses_index(plan, "idx_visitor_rollups_last_ts_cover")
     _assert_index_absent(plan, "idx_visitors_v2_ip_hash_ts")
