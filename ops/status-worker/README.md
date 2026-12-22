@@ -213,8 +213,9 @@ raw exception text on purpose: the operator needs it, the public page does not.
 ### CSP and the brand font
 
 The status page ships the tightest CSP in the project: `default-src 'none'`,
-`style-src 'self'`, `script-src 'self'`, `font-src 'self' data:`, `img-src 'self'
-data: https://images.comicine.com`, `connect-src 'self'`, `base-uri 'none'`,
+`style-src 'self'`, `script-src 'self' https://static.cloudflareinsights.com`,
+`font-src 'self' data:`, `img-src 'self' data: https://images.comicine.com`,
+`connect-src 'self' https://cloudflareinsights.com`, `base-uri 'none'`,
 `form-action 'none'`, `frame-ancestors 'none'`. There is no inline script or
 style, so the theme class is applied before paint by the blocking
 `/status-theme.js` in `<head>`. The Delius Swash Caps brand subset is inlined

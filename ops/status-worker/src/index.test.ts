@@ -843,12 +843,14 @@ describe("status page routing", () => {
     expect(await res.text()).toContain("light-mode");
   });
 
-  it("keeps the page CSP tight, allowing only the inlined font and the icon host", async () => {
+  it("allows the Cloudflare Analytics beacon while retaining the page CSP", async () => {
     const res = await worker.fetch(new Request(`${URL_BASE}/`), okEnv());
     const csp = res.headers.get("Content-Security-Policy") ?? "";
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("font-src 'self' data:");
     expect(csp).toContain("img-src 'self' data: https://images.comicine.com");
+    expect(csp).toContain("script-src 'self' https://static.cloudflareinsights.com");
+    expect(csp).toContain("connect-src 'self' https://cloudflareinsights.com");
     expect(csp).not.toContain("unsafe-inline");
     expect(csp).not.toContain("unsafe-eval");
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");

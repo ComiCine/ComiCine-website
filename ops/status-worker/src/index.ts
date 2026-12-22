@@ -1306,9 +1306,9 @@ export const STATUS_HTML_CACHE_CONTROL =
   "public, max-age=30, s-maxage=60, stale-while-revalidate=300";
 
 /**
- * Status page CSP: the strictest page on the site, allowing only three same-origin resources (one stylesheet and two scripts) plus one icon host.
+ * Status page CSP allows same-origin assets, the icon host, and Cloudflare Web Analytics.
  *
- *   - `script-src 'self'`: no unsafe-inline; header and footer interactions use external scripts;
+ *   - `script-src` permits same-origin scripts and the Cloudflare Web Analytics beacon;
  *   - `style-src 'self'`: styles come from /status.css, and the template has no style attributes;
  *   - `font-src 'self' data:`: the Delius Swash Caps brand subset is embedded in CSS
  * (see brand-font.ts; the main-site font is cross-origin and requires CORS, so the status page does not depend on it);
@@ -1316,8 +1316,8 @@ export const STATUS_HTML_CACHE_CONTROL =
  * Before loosening any directive, ask whether failure of that resource could take down the status page.
  */
 export const STATUS_CSP =
-  "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self' data:; " +
-  "img-src 'self' data: https://images.comicine.com; connect-src 'self'; base-uri 'none'; " +
+  "default-src 'none'; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; font-src 'self' data:; " +
+  "img-src 'self' data: https://images.comicine.com; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; " +
   "form-action 'none'; frame-ancestors 'none'";
 
 /** HTML response headers shared by normal, 404, and error pages; only Cache-Control differs. */
