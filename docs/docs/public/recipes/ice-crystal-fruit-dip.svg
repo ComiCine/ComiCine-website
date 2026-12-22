@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 180" role="img" aria-label="Fruit skewer in ice water">
+<rect width="720" height="180" rx="16" fill="#f2f8f8"/>
+<path d="M170 65 h380 l-22 79 H192Z" fill="#d8eeee" stroke="#40777a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M186 91 h348" stroke="#91c6c6" stroke-width="3"/>
+<rect x="225" y="101" width="25" height="25" rx="4" transform="rotate(12 237 113)" fill="#fff" opacity=".8"/>
+<rect x="468" y="102" width="25" height="25" rx="4" transform="rotate(-15 480 114)" fill="#fff" opacity=".8"/>
+<path d="M271 139 L464 36" stroke="#967a5a" stroke-width="5" stroke-linecap="round"/>
+<circle cx="316" cy="115" r="16" fill="#ed9b8c" stroke="#fff" stroke-width="3"/><circle cx="351" cy="96" r="16" fill="#efb783" stroke="#fff" stroke-width="3"/><circle cx="386" cy="77" r="16" fill="#a6c6a3" stroke="#fff" stroke-width="3"/>
+<path d="M415 44 q-30-16-55 4 m7-12-7 12 14 1" fill="none" stroke="#05a5a6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

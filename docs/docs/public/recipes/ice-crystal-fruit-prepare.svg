@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 180" role="img" aria-label="Fruit preparation">
+<rect width="720" height="180" rx="16" fill="#f2f8f8"/>
+<path d="M54 100 Q95 165 136 100" fill="none" stroke="#40777a" stroke-width="5"/>
+<path d="M66 92 C65 73 78 67 87 78 C96 66 111 74 109 91 C107 108 94 117 87 119 C78 116 67 107 66 92Z" fill="#ed9b8c"/>
+<path d="M88 77 q-2-13 11-16" fill="none" stroke="#648e65" stroke-width="5"/>
+<path d="M173 90 h54 m-12-12 12 12-12 12" fill="none" stroke="#79a9aa" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="268" y="109" width="125" height="14" rx="7" fill="#c6dede"/>
+<path d="M287 92 l18-28 24 25-16 19Z" fill="#efb783"/><path d="M333 89 l17-24 24 24-17 19Z" fill="#ed9b8c"/>
+<path d="M430 90 h54 m-12-12 12 12-12 12" fill="none" stroke="#79a9aa" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M521 112 L659 58" stroke="#967a5a" stroke-width="5" stroke-linecap="round"/>
+<circle cx="555" cy="99" r="17" fill="#ed9b8c"/><circle cx="592" cy="85" r="17" fill="#efb783"/><circle cx="629" cy="70" r="17" fill="#a6c6a3"/>
+</svg>
