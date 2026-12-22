@@ -9,7 +9,7 @@
 # complete transitive dependency set is in the repository root's requirements.lock.
 
 Flask==3.1.3
-cryptography==50.0.2
+cryptography==51.0.1
 requests==2.34.2
 pillow==13.0.0
 
@@ -19,5 +19,5 @@ pillow==13.0.0
 # If installation fails, ops/ci_check.sh reports the affected checks as skipped rather
 # than claiming they passed. The lockfile records runtime dependencies only; pytest-cov is
 # installed separately as a report-only check tool.
-ruff==0.17.0
-mypy==2.4.0
+ruff==0.17.8
+mypy==2.5.0

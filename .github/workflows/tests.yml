@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "22.23.4"
+          node-version: "26.15.1"
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck
@@ -74,7 +74,7 @@ jobs:
           version: "11"
       - uses: actions/setup-node@v7
         with:
-          node-version: "22.23.4"
+          node-version: "26.15.1"
       # Resolve the fork commit before the cache step so a moved `main` produces a new cache
       # key instead of restoring an old tarball forever.
       - name: Resolve VitePress fork commit
@@ -129,7 +129,7 @@ jobs:
           echo "COMICINE_VENV_PYTHON=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7
         with:
-          node-version: "22.23.4"
+          node-version: "26.15.1"
       - run: npm ci
       - name: Deploy Pages
         env:
