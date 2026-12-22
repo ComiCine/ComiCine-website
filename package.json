@@ -12,14 +12,14 @@
     "build": "bash ops/build.sh"
   },
   "devDependencies": {
-    "@types/node": "26.4.0",
-    "@vitest/coverage-v8": "5.0.3",
-    "typescript": "7.0.2",
-    "vitest": "5.0.3",
-    "wrangler": "4.160.1"
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.176.2"
   },
   "license": "AGPL-3.0-or-later",
   "overrides": {
-    "undici": "7.30.1"
+    "undici": "7.30.5"
   }
 }

@@ -194,7 +194,7 @@ cat > "$SRC_DIR/package.json" <<JSON
   "devDependencies": {
     "markdown-it-mathjax3": "4.3.2",
     "vitepress": "file:$TARBALL",
-    "vue": "3.5.44"
+    "vue": "3.5.48"
   }
 }
 JSON
