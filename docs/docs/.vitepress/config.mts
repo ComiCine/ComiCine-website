@@ -32,8 +32,6 @@ import { THEME_BOOTSTRAP_SCRIPT } from './theme/comicine.ts'
 
 const SITE_URL = 'https://docs.comicine.com'
 const MAIN_SITE = 'https://comicine.com'
-const SERVICES_SITE = 'https://services.comicine.com'
-const CONTACT_SITE = 'https://contact.comicine.com'
 const REPO = 'https://github.com/ComiCine/ComiCine-website'
 const MAIN_SITE_CONTRACT = JSON.parse(
   readFileSync(new URL('../config-contract.json', import.meta.url), 'utf-8')
@@ -67,9 +65,6 @@ function langTag(code: string): string {
 interface Labels {
   title: string
   description: string
-  navHome: string
-  navServices: string
-  navContact: string
   notFoundTitle: string
   notFoundLinkLabel: string
   notFoundLinkText: string
@@ -85,9 +80,6 @@ const labels: Record<string, Labels> = {
   'zh-cn': {
     title: '文档',
     description: 'ComiCine 的公开文档：平台清单、隐私与合规参考。',
-    navHome: '主页',
-    navServices: '服务',
-    navContact: '联系方式',
     notFoundTitle: '页面未找到',
     notFoundLinkLabel: '返回 ComiCine 主站',
     notFoundLinkText: '带我回首页',
@@ -101,9 +93,6 @@ const labels: Record<string, Labels> = {
   'en-us': {
     title: 'Docs',
     description: 'Public ComiCine documentation: platform inventories, privacy and compliance references.',
-    navHome: 'Home',
-    navServices: 'Services',
-    navContact: 'Contact',
     notFoundTitle: 'PAGE NOT FOUND',
     notFoundLinkLabel: 'Go to the ComiCine main site',
     notFoundLinkText: 'Take me home',
@@ -117,9 +106,6 @@ const labels: Record<string, Labels> = {
   'ja-jp': {
     title: 'ドキュメント',
     description: 'ComiCine の公開ドキュメント：プラットフォーム一覧、プライバシーとコンプライアンスの参考資料。',
-    navHome: 'ホーム',
-    navServices: 'サービス',
-    navContact: 'お問い合わせ',
     notFoundTitle: 'ページが見つかりません',
     notFoundLinkLabel: 'ComiCine メインサイトへ戻る',
     notFoundLinkText: 'ホームに戻る',
@@ -133,9 +119,6 @@ const labels: Record<string, Labels> = {
   'ko-kr': {
     title: '문서',
     description: 'ComiCine 공개 문서: 플랫폼 목록, 개인정보 및 컴플라이언스 참고 자료.',
-    navHome: '홈',
-    navServices: '서비스',
-    navContact: '문의',
     notFoundTitle: '페이지를 찾을 수 없습니다',
     notFoundLinkLabel: 'ComiCine 메인 사이트로 이동',
     notFoundLinkText: '홈으로 돌아가기',
@@ -152,21 +135,12 @@ function themeFor(code: string): DefaultTheme.Config {
   const L = labels[code] ?? labels[VITEPRESS_ROOT_LANG]
   return {
     // The VitePress fork's ComiCine components render the header and footer, matching the main site's base.html.
-    // Every document stands alone; the shared header contains only main-site links.
-    nav: [
-      { text: L.navHome, link: MAIN_SITE },
-      { text: L.navServices, link: SERVICES_SITE },
-      { text: L.navContact, link: CONTACT_SITE }
-    ],
+    nav: [],
     outline: { level: [2, 3], label: L.outlineTitle },
     darkModeSwitchLabel: L.darkModeSwitchLabel,
     langMenuLabel: L.langMenuLabel,
     navMenuLabel: L.navMenuLabel,
     docFooter: { prev: false, next: false },
-    socialLinks: [
-      { icon: 'github', link: 'https://github.com/ComiCine/ComiCine-website' },
-      { icon: 'bilibili', link: 'https://space.bilibili.com/1234163143', ariaLabel: 'Bilibili' }
-    ],
     footer: {
       copyright: '© 2026 <span class="brand-word">ComiCine</span>',
       items: [
