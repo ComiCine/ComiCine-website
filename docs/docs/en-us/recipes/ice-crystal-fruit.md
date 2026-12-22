@@ -35,6 +35,28 @@ These quantities serve about two people, or 2–3 as a light dessert. Checkmarks
 
 Rectangular food-grade PP storage boxes are commonly available at supermarkets and household-goods stores and are usually reasonably priced. Choose a stable box that can hold the skewers horizontally and is safe for food contact. A dedicated ice-bath basin is unnecessary. Adjust the dimensions and amount of ice water to the container, leaving room to prevent spills.
 
+## Fruit to try
+
+For a first batch, try **strawberries, seedless grapes or blueberries**, choosing ripe, plump fruit that is not mushy. These are suggestions, not a guarantee of an even ice coating; choose other fruit suitable for eating raw if you prefer.
+
+| Fruit | Selection and preparation |
+| --- | --- |
+| Strawberries | Choose firm small berries and remove the tops; cut larger ones into pieces. Freezing changes the texture, and thawed berries can soften. |
+| Green, red or black grapes | Choose ripe, firm seedless grapes, or remove the seeds. Frozen fruit can be very hard; do not force a bite. |
+| Blueberries | Choose intact, plump berries and protect your fingers when skewering these small fruit; pair them with larger pieces if desired. |
+| Kiwi or kumquats | Choose ripe fruit that is not overly soft. Peel and cut kiwi; wash, cut and deseed kumquats. Eat the peel according to preference. |
+| Hawthorn or cherry tomatoes | Remove hawthorn seeds; the fruit is tart. Remove tomato stems; thawed tomatoes can soften and become watery. Try a small amount. |
+
+For example, buy **200 g strawberries, 150 g seedless grapes and 50 g blueberries** for about 400 g total, substituting to taste. Watery fruits such as watermelon can become soft and watery on thawing; soft fruit such as banana may be harder to skewer. Try small amounts if you like. Yam bulbils and water chestnuts are outside this fruit guide; do not eat them raw without confirming they are safe to do so.
+
+::: warning Eating safely
+Whole grapes, blueberries and cherry tomatoes, and frozen hard fruit can cause choking. Do not serve frozen hard fruit or whole round fruit to toddlers. For children, remove the skewer, allow the fruit to soften enough to chew, cut it to an age-appropriate safe size and supervise them while eating.
+:::
+
+The ice coating is frozen water and needs no sugar. Heating sugar and water to about 150 °C makes a different candy shell; cold water or freezing cannot replace cooking the syrup.
+
+[Oregon State University: freezing fruit](https://extension.oregonstate.edu/catalog/pnw-214-freezing-fruits-vegetables?reference=catalog) · [University of Minnesota: texture changes](https://extension.umn.edu/food/preparing/cooking-at-home/food-preservation/freezing) · [CDC: choking hazards](https://www.cdc.gov/infant-toddler-nutrition/foods-and-drinks/choking-hazards.html/)
+
 ## Method
 
 ![Illustration of washing, cutting and skewering fruit](/recipes/ice-crystal-fruit-prepare.svg)
