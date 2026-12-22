@@ -82,8 +82,7 @@ function updateStats(stats) {
   document.getElementById('stat-statuses').textContent = Object.keys(statusCounts).length.toLocaleString();
 }
 
-// Status line: only the current failure reason. The refresh timestamp was removed on request
-// because it duplicated the browser's own timing and added noise above the list.
+// Status line: only the current failure reason.
 const FAILURE_COPY_KEYS = {
   timeout: 'visitor_error_timeout',
   network: 'visitor_error_network',
@@ -451,10 +450,7 @@ window.addEventListener('scroll', loadMoreOnScroll, { passive: true });
 // Pause auto-refresh while the page is hidden to avoid background requests; refresh once when it becomes
 // visible again if the data is stale.
 //
-// The 10-minute interval limits the cost of /api/visitors, the site's heaviest D1 query over a 30-day window.
-// Polling every 60 seconds can read millions of rows per day; on 2026-09-17 it hit the free-plan 5M daily
-// limit and disabled all D1 endpoints for a day. A 5-minute interval allows 288 requests/day; 10 minutes
-// halves that to 144. Visitor statistics are operational data viewed by day, so this delay is acceptable.
+// The 10-minute interval limits the cost of the 30-day /api/visitors query to 144 requests per day.
 // Use the page's refresh button when the newest data is needed immediately.
 const REFRESH_INTERVAL_MS = 600000;
 let refreshTimer = null;

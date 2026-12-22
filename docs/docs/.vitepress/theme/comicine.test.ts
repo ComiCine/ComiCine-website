@@ -7,10 +7,15 @@
 
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { THEME_BOOTSTRAP_SCRIPT, readCookie, readThemeCookie } from "./comicine";
+import { THEME_BOOTSTRAP_SCRIPT, langFromPath, pathForLang, readCookie, readThemeCookie } from "./comicine";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it("recognizes a localized route with a fragment", () => {
+  expect(langFromPath("/video-platform/en-us#details")).toBe("en-us");
+  expect(pathForLang("/video-platform/en-us#details", "zh-cn")).toBe("/video-platform/zh-cn");
 });
 
 describe("readCookie", () => {

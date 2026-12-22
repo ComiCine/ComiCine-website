@@ -170,4 +170,4 @@ def test_resolve_hashes_roundtrip(monkeypatch):
 
     hashes, warn = cir.resolve_hashes({}, {"VISITOR_IP_KEY": key}, "176.122.161.108")
     assert hashes == ["d51153cb767fc758"]
-    assert warn is None
+    assert warn and "1 visitor_rollups entries" in warn and "incomplete" in warn

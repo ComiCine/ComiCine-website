@@ -75,7 +75,7 @@ export function readThemeCookie(): string | null {
 }
 
 function pathSegments(path: string): string[] {
-  return path.split('?')[0].split('/').filter(Boolean)
+  return path.split(/[?#]/, 1)[0].split('/').filter(Boolean)
 }
 
 /** Derive the language from the final URL segment when the route is localized. */

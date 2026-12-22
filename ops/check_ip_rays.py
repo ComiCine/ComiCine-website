@@ -125,6 +125,7 @@ def resolve_hashes(cfg: dict[str, str], env: dict[str, str], ip: str) -> tuple[l
 
     target = ipaddress.ip_address(ip)
     hashes: list[str] = []
+    invalid_rows = 0
     last_rowid = 0
     while True:
         rows = d1_query_retry(cfg, "SELECT rowid, ip_hash, ip_enc FROM visitor_rollups "
@@ -143,6 +144,7 @@ def resolve_hashes(cfg: dict[str, str], env: dict[str, str], ip: str) -> tuple[l
                 if ipaddress.ip_address(candidate) != target:
                     continue
             except (InvalidToken, ValueError, TypeError):
+                invalid_rows += 1
                 continue
             row_hash = str(row.get("ip_hash") or "").strip()
             if row_hash and row_hash not in hashes:
@@ -151,6 +153,8 @@ def resolve_hashes(cfg: dict[str, str], env: dict[str, str], ip: str) -> tuple[l
         if len(rows) < 50:
             break
 
+    if invalid_rows:
+        return hashes, f"{invalid_rows} visitor_rollups entries could not be decoded; IP lookup is incomplete"
     if not hashes:
         # ip_enc covers only rows written after this feature was enabled; an empty result does not mean the IP was never seen.
         return [], "this IP is not present in ip_enc (that column only covers records written after encryption was enabled; it may be an older visit)"

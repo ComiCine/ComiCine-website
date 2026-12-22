@@ -34,6 +34,8 @@ describe("GET /api/currency-rates", () => {
       { date: "2026-10-14", base: "CNY", quote: "ANG", rate: 0.26769 },
       { date: "2026-10-15", base: "USD", quote: "EUR", rate: 0.89 },
       { date: "2026-10-15", base: "CNY", quote: "BAD", rate: -1 },
+      { date: ["2026-10-15"], base: "CNY", quote: "EUR", rate: 0.1 },
+      { date: "2026-10-15", base: "CNY", quote: ["GBP"], rate: 0.1 },
     ])));
 
     const response = await onRequestGet(context());

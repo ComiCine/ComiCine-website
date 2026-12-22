@@ -31,15 +31,18 @@ function cacheForRequest(): RateCacheLike | undefined {
     : undefined;
 }
 
-function validRateRows(value: unknown): value is FrankfurterRate[] {
-  return Array.isArray(value) && value.some((row) =>
-    !!row &&
+function validRateRow(value: unknown): value is FrankfurterRate {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  return (
     row.base === "CNY" &&
     typeof row.quote === "string" &&
     /^[A-Z]{3}$/.test(row.quote) &&
+    typeof row.rate === "number" &&
     Number.isFinite(row.rate) &&
     row.rate > 0 &&
-    /^\d{4}-\d{2}-\d{2}$/.test(row.date),
+    typeof row.date === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(row.date)
   );
 }
 
@@ -69,17 +72,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request }) => {
     if (!response.ok) throw new Error(`Frankfurter HTTP ${response.status}`);
 
     const body: unknown = await response.json();
-    if (!validRateRows(body)) throw new Error("Invalid Frankfurter rates response");
+    if (!Array.isArray(body)) throw new Error("Invalid Frankfurter rates response");
 
     const seen = new Set<string>();
-    const rates = body.filter((row) => {
+    const rates = body.filter((row: unknown): row is FrankfurterRate => {
       if (
-        !row ||
-        row.base !== "CNY" ||
-        !/^[A-Z]{3}$/.test(row.quote) ||
-        !Number.isFinite(row.rate) ||
-        row.rate <= 0 ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
+        !validRateRow(row) ||
         row.quote === "CNY" ||
         seen.has(row.quote)
       ) return false;
