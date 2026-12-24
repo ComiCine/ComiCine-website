@@ -9,6 +9,7 @@ See ADDITIONAL_TERMS.txt.
 <!DOCTYPE html>
 <html lang="{{ g.lang }}">
 <head>
+{% import "_shared_styles.html" as shared_styles %}
     <meta charset="UTF-8">
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -42,13 +43,13 @@ See ADDITIONAL_TERMS.txt.
 
 <!-- Self-hosted Inter and Delius Swash Caps fonts shared with auth/redirect; see each font's OFL.txt. -->
     <!-- Preload the ComiCine wordmark font before parsing styles to reduce fallback-font flashes. -->
-    <link rel="stylesheet" href="/static/fonts-round75.css?v=5">
+    {{ shared_styles.fonts() }}
 
 <!-- Design tokens for colors, radii, and easing; the single source of truth shared by auth/redirect pages. -->
-    <link rel="stylesheet" href="/static/css/tokens.css?v=5">
+    {{ shared_styles.tokens() }}
 
 <!-- Site base styles extracted and optimized from the former inline template styles. -->
-    <link rel="stylesheet" href="/static/css/base.css?v=35">
+    {{ shared_styles.base() }}
 
     {% block head_links %}{% endblock %}
 </head>
@@ -80,15 +81,15 @@ See ADDITIONAL_TERMS.txt.
                 <div class="global-nav">
                     <a href="{{ home_url }}" class="nav-link{% if page == 'home' %} active{% endif %}"{% if page == 'home' %} aria-current="page"{% endif %}>
                         <span data-i18n="nav_home">{{ _('nav_home') }}</span>
-                        {% if home_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}
+                        {% if home_url.startswith('http') %}{% include "_nav_external_icon.html" %}{% endif %}
                     </a>
                     <a href="{{ services_url }}" class="nav-link{% if page == 'services' %} active{% endif %}"{% if page == 'services' %} aria-current="page"{% endif %}>
                         <span data-i18n="nav_services">{{ _('nav_services') }}</span>
-                        {% if services_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}
+                        {% if services_url.startswith('http') %}{% include "_nav_external_icon.html" %}{% endif %}
                     </a>
                     <a href="{{ contact_url }}" class="nav-link{% if page == 'contact' %} active{% endif %}"{% if page == 'contact' %} aria-current="page"{% endif %}>
                         <span data-i18n="nav_contact">{{ _('nav_contact') }}</span>
-                        {% if contact_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}
+                        {% if contact_url.startswith('http') %}{% include "_nav_external_icon.html" %}{% endif %}
                     </a>
                 </div>
                 <span class="nav-divider"></span>
@@ -143,9 +144,9 @@ See ADDITIONAL_TERMS.txt.
         <div class="nav-screen-container">
             <nav class="nav-screen-links" aria-label="{{ _('nav_menu_aria') }}">
                 {% block nav_screen_links %}
-                <a class="nav-screen-link{% if page == 'home' %} active{% endif %}"{% if page == 'home' %} aria-current="page"{% endif %} href="{{ home_url }}"><span data-i18n="nav_home">{{ _('nav_home') }}</span>{% if home_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}</a>
-                <a class="nav-screen-link{% if page == 'services' %} active{% endif %}"{% if page == 'services' %} aria-current="page"{% endif %} href="{{ services_url }}"><span data-i18n="nav_services">{{ _('nav_services') }}</span>{% if services_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}</a>
-                <a class="nav-screen-link{% if page == 'contact' %} active{% endif %}"{% if page == 'contact' %} aria-current="page"{% endif %} href="{{ contact_url }}"><span data-i18n="nav_contact">{{ _('nav_contact') }}</span>{% if contact_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}</a>
+                <a class="nav-screen-link{% if page == 'home' %} active{% endif %}"{% if page == 'home' %} aria-current="page"{% endif %} href="{{ home_url }}"><span data-i18n="nav_home">{{ _('nav_home') }}</span>{% if home_url.startswith('http') %}{% include "_nav_external_icon.html" %}{% endif %}</a>
+                <a class="nav-screen-link{% if page == 'services' %} active{% endif %}"{% if page == 'services' %} aria-current="page"{% endif %} href="{{ services_url }}"><span data-i18n="nav_services">{{ _('nav_services') }}</span>{% if services_url.startswith('http') %}{% include "_nav_external_icon.html" %}{% endif %}</a>
+                <a class="nav-screen-link{% if page == 'contact' %} active{% endif %}"{% if page == 'contact' %} aria-current="page"{% endif %} href="{{ contact_url }}"><span data-i18n="nav_contact">{{ _('nav_contact') }}</span>{% if contact_url.startswith('http') %}{% include "_nav_external_icon.html" %}{% endif %}</a>
                 {% endblock %}
             </nav>
             <div class="nav-screen-translations">

@@ -14,50 +14,24 @@ See ADDITIONAL_TERMS.txt.
 
 {% block head_links %}
 <link rel="modulepreload" href="/static/js/visitor.js?v=14">
-<link rel="stylesheet" href="/static/css/visitor.css?v=13">
+<link rel="stylesheet" href="/static/css/dashboard.css?v=1">
+<link rel="stylesheet" href="/static/css/visitor.css?v=14">
 {% endblock %}
 
 {% block nav_links %}
-    <div class="global-nav">
-        <a href="{{ home_url }}" class="nav-link{% if page == 'home' %} active{% endif %}">
-            <span data-i18n="nav_home">{{ _('nav_home') }}</span>{% if home_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}
-        </a>
-        <a href="{{ services_url }}" class="nav-link{% if page == 'services' %} active{% endif %}">
-            <span data-i18n="nav_services">{{ _('nav_services') }}</span>{% if services_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}
-        </a>
-        <a href="{{ contact_url }}" class="nav-link{% if page == 'contact' %} active{% endif %}">
-            <span data-i18n="nav_contact">{{ _('nav_contact') }}</span>{% if contact_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}
-        </a>
-        <a href="{{ status_url }}" class="nav-link">
-            <span data-i18n="nav_admin">{{ _('nav_admin') }}</span>{% if status_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}
-        </a>
-        <a href="https://visitor.comicine.com" class="nav-link active">
-            <span data-i18n="nav_visitor">{{ _('nav_visitor') }}</span><svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>
-        </a>
-        <a href="https://account.comicine.com/apple" class="nav-link">
-            <span data-i18n="nav_apple_account">{{ _('nav_apple_account') }}</span><svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>
-        </a>
-    </div>
-    <span class="nav-divider"></span>
+{% set admin_page = 'visitor' %}
+{% include "_admin_nav_links.html" %}
 {% endblock %}
 
 
 
 {% block nav_screen_links %}
-        <a class="nav-screen-link" href="{{ home_url }}"><span data-i18n="nav_home">{{ _('nav_home') }}</span>{% if home_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}</a>
-        <a class="nav-screen-link" href="{{ services_url }}"><span data-i18n="nav_services">{{ _('nav_services') }}</span>{% if services_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}</a>
-        <a class="nav-screen-link" href="{{ contact_url }}"><span data-i18n="nav_contact">{{ _('nav_contact') }}</span>{% if contact_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}</a>
-        <a class="nav-screen-link" href="{{ status_url }}"><span data-i18n="nav_admin">{{ _('nav_admin') }}</span>{% if status_url.startswith('http') %}<svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg>{% endif %}</a>
-        <a class="nav-screen-link active" href="https://visitor.comicine.com"><span data-i18n="nav_visitor">{{ _('nav_visitor') }}</span><svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg></a>
-        <a class="nav-screen-link" href="https://account.comicine.com/apple"><span data-i18n="nav_apple_account">{{ _('nav_apple_account') }}</span><svg class="nav-external" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"/></svg></a>
+{% set admin_page = 'visitor' %}
+{% include "_admin_nav_screen_links.html" %}
 {% endblock %}
 
 {% block nav_dropdown %}
-    <div class="nav-mobile-menu">
-        <button class="icon-btn nav-menu-button" type="button" data-action="toggleMobileMenu" data-needs-event data-stop aria-label="{{ _('nav_menu_aria') }}" data-i18n-attr="aria-label:nav_menu_aria" aria-haspopup="true" aria-controls="nav-screen" aria-expanded="false">
-            <span class="nav-hamburger" aria-hidden="true"><span class="top"></span><span class="middle"></span><span class="bottom"></span></span>
-        </button>
-    </div>
+{% include "_admin_nav_dropdown.html" %}
 {% endblock %}
 
 {% block content %}

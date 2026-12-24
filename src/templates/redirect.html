@@ -11,20 +11,21 @@ See ADDITIONAL_TERMS.txt.
 <!DOCTYPE html>
 <html lang="{{ g.lang }}">
 <head>
+{% import "_shared_styles.html" as shared_styles %}
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="/static/icons/comicine-favicon.svg?v=13" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/icons/comicine-favicon.png?v=13">
-<link rel="stylesheet" href="/static/fonts-round75.css?v=5">
+{{ shared_styles.fonts() }}
 <script src="/static/js/theme-preload.js?v=5" data-theme-cookie="{{ theme_cookie }}"></script>
 <link rel="preload" as="script" href="/static/js/redirect.js?v=2">
 <title>{{ _('redirect_title') }}</title>
 {{ preload_links|safe }}
-<link rel="stylesheet" href="/static/css/tokens.css?v=5">
-<link rel="stylesheet" href="/static/css/redirect.css?v=10">
+{{ shared_styles.tokens() }}
+<link rel="stylesheet" href="/static/css/redirect.css?v=11">
 <!-- Site base styles; structural styles such as .global-footer reuse the main base.css. -->
-<link rel="stylesheet" href="/static/css/base.css?v=35">
+{{ shared_styles.base() }}
 </head>
 <body data-lang="{{ g.lang }}" data-to="{{ to }}" data-preload='{{ preload_placeholder }}'>
     <div class="card">

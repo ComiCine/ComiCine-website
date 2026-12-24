@@ -118,6 +118,20 @@ def test_visitor_page_reports_refresh_status_and_timeout():
             assert key in locale, (lang, key)
 
 
+def test_admin_pages_share_navigation_and_dashboard_styles():
+    for template, path, current, other in (
+        ("visitor.html", "/visitor", "https://visitor.comicine.com", "https://account.comicine.com/apple"),
+        ("apple-account.html", "/apple-account", "https://account.comicine.com/apple", "https://visitor.comicine.com"),
+    ):
+        html = build.render_page(RENDER_APP, template, path, "en-us")
+        assert 'href="/static/css/dashboard.css?v=1"' in html
+        assert f'href="{current}" class="nav-link active"' in html
+        assert f'class="nav-screen-link active" href="{current}"' in html
+        assert f'href="{other}" class="nav-link"' in html
+        assert f'class="nav-screen-link" href="{other}"' in html
+        assert html.count('class="nav-external"') >= 2
+
+
 def test_service_and_account_pages_share_one_dialog_helper():
     """Both pages load the same classic-script helper; the Apple modals carry dialog semantics."""
     services_html = build.render_page(RENDER_APP, "services.html", "/services", "en-us")

@@ -1,0 +1,14 @@
+{# ComiCine site project
+
+Copyright (C) 2026-Present ComiCine
+SPDX-License-Identifier: AGPL-3.0-or-later
+Section 7 additional terms apply when the work is used under GNU AGPL v3.
+See ADDITIONAL_TERMS.txt.
+#}
+
+        <a class="nav-screen-link" href="{{ home_url }}"><span data-i18n="nav_home">{{ _('nav_home') }}</span>{% if home_url.startswith('http') %}{% include "_nav_external_icon.html" %}{% endif %}</a>
+        <a class="nav-screen-link" href="{{ services_url }}"><span data-i18n="nav_services">{{ _('nav_services') }}</span>{% if services_url.startswith('http') %}{% include "_nav_external_icon.html" %}{% endif %}</a>
+        <a class="nav-screen-link" href="{{ contact_url }}"><span data-i18n="nav_contact">{{ _('nav_contact') }}</span>{% if contact_url.startswith('http') %}{% include "_nav_external_icon.html" %}{% endif %}</a>
+        <a class="nav-screen-link" href="{{ status_url }}"><span data-i18n="nav_admin">{{ _('nav_admin') }}</span>{% if status_url.startswith('http') %}{% include "_nav_external_icon.html" %}{% endif %}</a>
+        <a class="nav-screen-link{% if admin_page == 'visitor' %} active{% endif %}" href="https://visitor.comicine.com"><span data-i18n="nav_visitor">{{ _('nav_visitor') }}</span>{% include "_nav_external_icon.html" %}</a>
+        <a class="nav-screen-link{% if admin_page == 'account' %} active{% endif %}" href="https://account.comicine.com/apple"><span data-i18n="nav_apple_account">{{ _('nav_apple_account') }}</span>{% include "_nav_external_icon.html" %}</a>

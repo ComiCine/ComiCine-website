@@ -1,0 +1,28 @@
+/*
+ * Copyright (C) 2026-Present ComiCine
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Section 7 additional terms apply when the work is used under GNU AGPL v3.
+ * See ADDITIONAL_TERMS.txt.
+ */
+
+        .btn { padding:8px 18px;border-radius:var(--radius-sm);font-size:13px;font-weight:600;border:none;cursor:pointer;letter-spacing: calc(0.02em*var(--ls-scale));color:var(--text-inverse);transition:opacity 0.2s,transform 0.15s var(--ease-out); }
+        .btn:active { transform:scale(0.96); }
+        .btn-primary { background:var(--accent);color:var(--text-inverse); }
+        .btn-primary:hover { background-image:linear-gradient(var(--hover-highlight-overlay),var(--hover-highlight-overlay)); }
+        .btn-outline { background:transparent;border:1px solid var(--line);color:var(--text); }
+        .btn-outline:hover { background:var(--hover-highlight-soft);color:var(--hover-highlight); }
+        .btn-danger { background:var(--danger-button);color:var(--text-inverse); }
+        .btn-danger:hover { background-image:linear-gradient(var(--hover-highlight-overlay),var(--hover-highlight-overlay)); }
+
+        .toast {
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); z-index: 300;
+            background: var(--panel-bg); border: 1px solid var(--line); border-radius: var(--radius-md);
+            padding: 10px 20px; font-size: 13px; font-weight: 500;
+            opacity: 0; transition: opacity 0.3s var(--ease-out); pointer-events: none;
+        }
+        .toast.show { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+    .btn, .toast { transition: none; }
+    .btn:active { transform: none; }
+}
