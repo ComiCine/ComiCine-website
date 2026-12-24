@@ -114,7 +114,7 @@
 @media (hover: hover) and (pointer: fine) {
     .modal-close:hover { background: var(--hover-highlight-soft); color: var(--hover-highlight); }
 }
-.modal-title { font-size: 22px; font-weight: 600; letter-spacing: calc(0.25em*var(--ls-scale)); }
+.modal-title { font-size: var(--size-section-title); font-weight: 600; letter-spacing: calc(0.25em*var(--ls-scale)); }
 
 /* Packages. */
 .plan-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }

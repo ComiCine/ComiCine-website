@@ -77,7 +77,7 @@
         .modal-overlay { position:fixed;inset:0;z-index:200;background:var(--overlay-strong);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center; }
         .modal-overlay.hidden { display:none !important; }
         .modal { background:var(--panel-bg);border:1px solid var(--line);border-radius:var(--radius-lg);padding:32px;width:90%;max-width:440px; }
-        .modal h2 { font-size:20px;font-weight:700;margin-bottom:4px; }
+        .modal h2 { font-size:var(--size-section-title);font-weight:700;margin-bottom:4px; }
         #modal h2 { margin-bottom:24px; }
         .modal .desc { font-size:13px;opacity:0.4;margin-bottom:24px; }
         .modal label { display:block;font-size:12px;font-weight:600;opacity:0.5;margin-bottom:4px;text-transform:uppercase;letter-spacing: calc(0.1em*var(--ls-scale)); }

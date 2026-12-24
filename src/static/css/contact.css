@@ -97,8 +97,12 @@
     inset: 70px 0 calc(3.25rem + env(safe-area-inset-bottom));
     overflow-y: auto;
     box-sizing: border-box;
-    padding-block-start: 3.5rem;
+    padding-block: 2rem;
 }
+.contact-title {
+    margin-bottom: var(--space-page-title);
+}
+.contact-list { gap: var(--space-content-items); }
 @media (min-width: 768px) {
     .contact-main { top: 100px; }
 }

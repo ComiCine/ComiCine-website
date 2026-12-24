@@ -47,7 +47,7 @@ See ADDITIONAL_TERMS.txt.
     <link rel="preload" as="image" type="image/png" href="{{ _('survey_qr') }}"
         media="(hover: hover) and (pointer: fine)" referrerpolicy="origin">
 <link rel="preload" as="script" href="/static/js/contact.js?v=5">
-<link rel="stylesheet" href="/static/css/contact.css?v=10">
+<link rel="stylesheet" href="/static/css/contact.css?v=11">
 {% endblock %}
 
 
@@ -57,17 +57,17 @@ See ADDITIONAL_TERMS.txt.
 {% block content %}
 <!-- Main content: fixed and centered. -->
 <main class="fixed inset-0 flex flex-col justify-center items-center text-center px-6 contact-main">
-    <h1 class="contact-title reveal-item text-4xl md:text-7xl mb-16 tracking-[calc(0.1em*var(--ls-scale))] uppercase" data-i18n="contact_title">{{ _('contact_title') }}</h1>
+    <h1 class="contact-title page-title reveal-item tracking-[calc(0.1em*var(--ls-scale))] uppercase" data-i18n="contact_title">{{ _('contact_title') }}</h1>
 
-    <div class="flex flex-col items-center space-y-10 w-full max-w-lg">
+    <div class="contact-list flex flex-col items-center w-full max-w-lg">
         <!-- Questionnaire. -->
         <a id="surveyBlock" href="{{ _('survey_link') }}" target="_blank" rel="noopener noreferrer"
             class="reveal-item copyable pressable qr-trigger text-inherit cursor-pointer relative block no-underline"
             data-qr="{{ _('survey_qr') }}"
             data-i18n-attr="href:survey_link|data-qr:survey_qr">
             <div class="bubble-tip" data-i18n="survey_click">{{ _('survey_click') }}</div>
-            <p class="text-[11px] opacity-40 mb-1 tracking-[calc(0.3em*var(--ls-scale))]" data-i18n="platform_survey">{{ _('platform_survey') }}</p>
-            <p class="text-lg md:text-2xl opacity-90 border-b-2 border-[var(--line)] pb-1 font-medium" data-i18n="survey_title">{{ _('survey_title') }}</p>
+            <p class="content-label opacity-40 mb-1 tracking-[calc(0.3em*var(--ls-scale))]" data-i18n="platform_survey">{{ _('platform_survey') }}</p>
+            <p class="section-title opacity-90 border-b-2 border-[var(--line)] pb-1 font-medium" data-i18n="survey_title">{{ _('survey_title') }}</p>
             <div class="hover-line"></div>
         </a>
 
@@ -76,8 +76,8 @@ See ADDITIONAL_TERMS.txt.
             class="reveal-item copyable pressable qr-trigger text-inherit cursor-pointer relative block no-underline"
             data-qr="{{ image_asset_base }}/static/qr-codes/bilibili.png">
             <div class="bubble-tip" data-i18n="visit_bilibili">{{ _('visit_bilibili') }}</div>
-            <p class="text-[11px] opacity-40 mb-1 tracking-[calc(0.3em*var(--ls-scale))]" data-i18n="platform_bilibili">{{ _('platform_bilibili') }}</p>
-            <p class="text-lg md:text-2xl opacity-90 border-b-2 border-[var(--line)] pb-1 font-medium"><span class="brand-word">ComiCine</span></p>
+            <p class="content-label opacity-40 mb-1 tracking-[calc(0.3em*var(--ls-scale))]" data-i18n="platform_bilibili">{{ _('platform_bilibili') }}</p>
+            <p class="section-title opacity-90 border-b-2 border-[var(--line)] pb-1 font-medium"><span class="brand-word">ComiCine</span></p>
             <div class="hover-line"></div>
         </a>
 
@@ -87,19 +87,19 @@ See ADDITIONAL_TERMS.txt.
             data-action="handleCopy" data-arg="264755512"
             data-qr="{{ image_asset_base }}/static/qr-codes/qq.png">
             <div class="bubble-tip" data-i18n="click_to_copy">{{ _('click_to_copy') }}</div>
-            <p class="text-[11px] opacity-40 mb-1 tracking-[calc(0.3em*var(--ls-scale))]">QQ</p>
-            <p class="text-lg md:text-2xl opacity-90 border-b-2 border-[var(--line)] pb-1 font-medium">264755512</p>
+            <p class="content-label opacity-40 mb-1 tracking-[calc(0.3em*var(--ls-scale))]">QQ</p>
+            <p class="section-title opacity-90 border-b-2 border-[var(--line)] pb-1 font-medium">264755512</p>
             <div class="hover-line"></div>
         </div>
 
         <!-- WeChat. -->
         <div class="reveal-item copyable pressable qr-trigger cursor-pointer relative"
             role="button" tabindex="0"
-            data-action="handleCopy" data-arg="-Lime-official-"
+            data-action="handleCopy" data-arg="Lime-ComiCine"
             data-qr="{{ image_asset_base }}/static/qr-codes/wechat.png">
             <div class="bubble-tip" data-i18n="click_to_copy">{{ _('click_to_copy') }}</div>
-            <p class="text-[11px] opacity-40 mb-1 tracking-[calc(0.3em*var(--ls-scale))]" data-i18n="platform_wechat">{{ _('platform_wechat') }}</p>
-            <p class="text-lg md:text-2xl opacity-90 border-b-2 border-[var(--line)] pb-1 font-medium">-Lime-official-</p>
+            <p class="content-label opacity-40 mb-1 tracking-[calc(0.3em*var(--ls-scale))]" data-i18n="platform_wechat">{{ _('platform_wechat') }}</p>
+            <p class="section-title opacity-90 border-b-2 border-[var(--line)] pb-1 font-medium">Lime-ComiCine</p>
             <div class="hover-line"></div>
         </div>
 
@@ -109,8 +109,8 @@ See ADDITIONAL_TERMS.txt.
             data-qr="{{ _('email_qr') }}"
             data-i18n-attr="data-qr:email_qr">
             <div class="bubble-tip" data-i18n="click_mailto_copy">{{ _('click_mailto_copy') }}</div>
-            <p class="text-[11px] opacity-40 mb-1 tracking-[calc(0.3em*var(--ls-scale))]" data-i18n="platform_email">{{ _('platform_email') }}</p>
-            <p class="text-lg md:text-2xl opacity-90 border-b-2 border-[var(--line)] pb-1 font-medium">
+            <p class="content-label opacity-40 mb-1 tracking-[calc(0.3em*var(--ls-scale))]" data-i18n="platform_email">{{ _('platform_email') }}</p>
+            <p class="section-title opacity-90 border-b-2 border-[var(--line)] pb-1 font-medium">
                 <a href="{{ _('email_mailto') }}"
                    data-action="none" data-stop
                    class="text-inherit no-underline hover:opacity-75 transition-opacity"
